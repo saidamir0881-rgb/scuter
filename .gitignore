@@ -6,3 +6,4 @@ node_modules/
 *.tgz
 .env
 .env.local
+.env.*.local

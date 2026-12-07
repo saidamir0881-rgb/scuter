@@ -1,80 +1,42 @@
-# Scooter Rent — ishlab chiqish yo‘riqnomasi
+# Scooter Rent
 
-Toshkent uchun o‘zbekcha elektr samokat ijarasi platformasining monorepo boshlang‘ich versiyasi. Interfeys, Express API, Swagger, Postgres migratsiyasi va namuna rejimi mavjud.
+Toshkent uchun o‘zbekcha elektr samokat ijarasi demo ilovasi. Frontend va API server bitta loyiha papkasida joylashgan. Tashqi ma’lumotlar bazasi talab qilinmaydi.
 
-## Hozir ishlaydigan qismlar
+## Ishga tushirish
 
-- Next.js sahifalari: bosh sahifa, xarita, tariflar, demo boshqaruv paneli.
-- Express API: `/api/health`, `/api/scooters`, `/api/scooters/:id`, `/api/pricing`, `/api/zones`, `/api/admin/dashboard`, demo ijara boshlash/yakunlash va demo top-up.
-- `/api-docs` Swagger UI: amaldagi API yo‘llarini sinash mumkin.
-- Supabase sozlanganda samokatlar, tariflar, zonalar va dashboard o‘qishlari Supabase’dan olinadi; sozlanmaganda namuna ma’lumotlari ishlaydi.
-- Leaflet va OpenStreetMap, Tashkent markazidagi demo markerlar. Namuna poligonlari rasmiy cheklov emas.
-- Demo to‘lov hech qanday haqiqiy pul o‘tkazmaydi.
-- SQL migratsiyada jadvallar, indekslar, RLS, profil triggeri va ijara uchun DB funksiyalari.
-
-## Kerakli dasturlar
-
-Node.js 20+, npm va Supabase loyihasi (Supabase ulanishi uchun).
-
-## O‘rnatish va ishga tushirish
+Node.js 20+ va npm kerak.
 
 ```bash
 npm install
-Copy-Item .env.example .env
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Frontend: http://localhost:3000  
-Backend: http://localhost:5000  
-Swagger: http://localhost:5000/api-docs  
-Health: http://localhost:5000/api/health  
-Admin demo panel: http://localhost:3000/admin
-Hamyon (login qilgandan keyin): http://localhost:3000/wallet
+Frontend: http://localhost:3000
+API: http://localhost:5000/api
+Swagger: http://localhost:5000/api-docs
+Admin demo paneli: http://localhost:3000/admin
 
-Agar PowerShell’da `npm.ps1` bajarish siyosati to‘sqinlik qilsa, `npm.cmd install` va `npm.cmd run dev` ishlating.
+PowerShell’da `npm.ps1` bloklansa, `npm.cmd install` va `npm.cmd run dev` ishlating.
 
-## Supabase ulash
+## Tuzilma
 
-1. Supabase’da yangi loyiha yarating.
-2. Project Settings → API bo‘limidan Project URL va publishable key oling.
-3. Frontend uchun `frontend/.env.local` faylida `NEXT_PUBLIC_SUPABASE_URL` va `NEXT_PUBLIC_SUPABASE_ANON_KEY` qiymatlarini kiriting. Backend uchun ildizdagi `.env` faylida `SUPABASE_URL` va `SUPABASE_ANON_KEY` ni kiriting. Publishable key `ANON_KEY` nomli sozlamada ishlatilishi mumkin.
-4. `SUPABASE_SERVICE_ROLE_KEY` ni faqat backend muhitiga kiriting. Uni `NEXT_PUBLIC_` bilan boshlamang va repoga qo‘shmang.
-5. SQL Editor’da `supabase/migrations/202612040001_initial.sql` faylini bajaring. CLI orqali yuborish uchun Supabase CLI login tokeni va loyihaning haqiqiy database paroli kerak bo‘ladi.
-6. Dashboard → Authentication → Users orqali foydalanuvchi yarating. Trigger `profiles` qatorini avtomatik hosil qiladi.
-7. Admin rolini server tarafdan ishonchli usulda belgilang; foydalanuvchi yuborgan role qiymatiga ishonmang.
+- `src/app`, `src/components`, `src/lib`: Next.js frontend.
+- `server/index.ts`: Express API va demo Socket.IO server.
+- `server/tsconfig.json`: API server build sozlamalari.
 
-Lokal `.env` ni versiya nazoratiga qo‘shmang. SQL migratsiya ishlab chiqish uchun asos bo‘lib, prod muhitga qo‘llashdan oldin RLS/role siyosatini tekshirish kerak.
+## Demo imkoniyatlari
 
-## Karta va to‘lovlar
+- Login/register demo: haqiqiy akkaunt yaratilmaydi. Sessiya brauzerda vaqtincha saqlanadi.
+- Hamyon va balans to‘ldirish: demo rejimi, haqiqiy pul o‘tkazilmaydi.
+- Karta raqamini ko‘rsatish uchun `.env.local` dagi `NEXT_PUBLIC_PAYMENT_CARD_NUMBER` qiymatini to‘ldiring. To‘lov provayderi ulanmagan.
+- Samokatlar va hududlar namuna ma’lumotlari; jonli GPS yoki jismoniy samokat boshqaruvi yo‘q.
 
-Karta.uz uchun rasmiy ochiq API yoki foydalanish ruxsatini tasdiqlaydigan manba ushbu repoda mavjud emas. Shuning uchun Leaflet + OpenStreetMap ishlatilgan. Map provider almashtirish mumkin. Payme/Click bilan haqiqiy to‘lov integratsiyasi yo‘q; top-up endpoint simulyatsiya.
+## Production build
 
-## API misollari
-
-```http
-GET http://localhost:5000/api/scooters
-GET http://localhost:5000/api/zones
-POST http://localhost:5000/api/rentals/start
-Content-Type: application/json
-
-{"scooter_id":"SCOOTER-001"}
+```bash
+npm run build
+npm start
 ```
 
-```http
-POST http://localhost:5000/api/payments/topup
-Content-Type: application/json
-
-{"amount":50000,"outcome":"success"}
-```
-
-## Holat va cheklovlar
-
-Bu versiya to‘liq ishlab chiqarish tizimi emas. Supabase konfiguratsiyasi bo‘lmasa, demo ma’lumotlar ishlatiladi. Ro‘yxatdan o‘tish/kirish UI, JWT bilan himoyalangan foydalanuvchi oqimi, barcha admin CRUD, Storage upload, haqiqiy rent/wallet tranzaksiyalarini API orqali RPC bilan chaqirish, polygon geofence server tekshiruvi, QR kamera skaneri, haqiqiy Socket.IO telemetriyasi, to‘liq OpenAPI sxemalari va avtomatlashtirilgan testlar keyingi bosqichga qolgan. Jismoniy samokat boshqarilmaydi.
-
-## Xarita provayderi
-
-/map sahifasi MapLibre GL va OpenFreeMap’ning Liberty vektor xaritasidan foydalanadi. Kalit talab qilinmaydi; kattalashtirish, kompas, joylashuv, samokat markerlari va ko‘rgazmali demo poligonlari bor. OpenFreeMap, OpenMapTiles va OpenStreetMap manba yozuvlari xarita boshqaruvlarida ko‘rsatiladi.
-
-OpenFreeMap yuklanmasa, Leaflet + OpenStreetMap zaxira sifatida mavjud. Yandex kaliti sinovda Invalid api key javobini qaytargani uchun loyiha hozir OpenFreeMap’da ishlaydi. Demo poligonlar rasmiy cheklov zonalari emas.
-
-Demo karta raqamini ko‘rsatish uchun .env faylidagi NEXT_PUBLIC_PAYMENT_CARD_NUMBER qiymatiga raqamni kiriting. Hamyon demo rejimida balansni brauzer sessiyasida oshiradi; haqiqiy to‘lov amalga oshmaydi, akkaunt va balans serverda saqlanmaydi.
+Demo ma’lumotlar server qayta ishga tushganda tiklanadi. Login/balans sessiya yopilganda o‘chadi.
