@@ -1,0 +1,8 @@
+{
+  "name": "scooter-rent",
+  "private": true,
+  "scripts": {"dev": "concurrently \"npm run dev --workspace frontend\" \"npm run dev --workspace backend\"", "build": "npm run build --workspace frontend && npm run build --workspace backend", "test": "npm run test --workspace backend"},
+  "workspaces": ["frontend", "backend"],
+  "devDependencies": {"concurrently": "^9.1.0", "dotenv": "^16.4.7"}
+}
+
