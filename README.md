@@ -36,10 +36,10 @@ Agar PowerShell’da `npm.ps1` bajarish siyosati to‘sqinlik qilsa, `npm.cmd in
 ## Supabase ulash
 
 1. Supabase’da yangi loyiha yarating.
-2. Project Settings → API bo‘limidan Project URL va `anon` public key oling.
-3. Ularni `.env` dagi `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` ga kiriting.
+2. Project Settings → API bo‘limidan Project URL va publishable key oling.
+3. Frontend uchun `frontend/.env.local` faylida `NEXT_PUBLIC_SUPABASE_URL` va `NEXT_PUBLIC_SUPABASE_ANON_KEY` qiymatlarini kiriting. Backend uchun ildizdagi `.env` faylida `SUPABASE_URL` va `SUPABASE_ANON_KEY` ni kiriting. Publishable key `ANON_KEY` nomli sozlamada ishlatilishi mumkin.
 4. `SUPABASE_SERVICE_ROLE_KEY` ni faqat backend muhitiga kiriting. Uni `NEXT_PUBLIC_` bilan boshlamang va repoga qo‘shmang.
-5. SQL Editor’da `supabase/migrations/202612040001_initial.sql` faylini bajaring.
+5. SQL Editor’da `supabase/migrations/202612040001_initial.sql` faylini bajaring. CLI orqali yuborish uchun Supabase CLI login tokeni va loyihaning haqiqiy database paroli kerak bo‘ladi.
 6. Dashboard → Authentication → Users orqali foydalanuvchi yarating. Trigger `profiles` qatorini avtomatik hosil qiladi.
 7. Admin rolini server tarafdan ishonchli usulda belgilang; foydalanuvchi yuborgan role qiymatiga ishonmang.
 
