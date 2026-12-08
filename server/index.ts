@@ -18,7 +18,7 @@ app.use(cors({ origin: apiOrigin }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 
-const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'disable' ? false : undefined, max: Number(process.env.DB_POOL_SIZE || (process.env.VERCEL ? 1 : 5)) }) : null;
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'disable' ? false : process.env.DATABASE_SSL ? {} : undefined, max: Number(process.env.DB_POOL_SIZE || (process.env.VERCEL ? 1 : 5)) }) : null;
 const scrypt = promisify(scryptCallback);
 const demoCenter = { latitude: 41.31, longitude: 69.267 };
 let dbReady: Promise<void> | null = null;
