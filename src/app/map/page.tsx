@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { LocateFixed, LogOut, RefreshCw } from 'lucide-react';
+import { CreditCard, LocateFixed, LogOut, RefreshCw } from 'lucide-react';
 import { clearDemoAccount, DemoAccount, getDemoAccount } from '../../lib/demo-account';
 
 const ScooterMap = dynamic(() => import('../../components/ScooterMap'), { ssr: false });
@@ -35,6 +35,10 @@ const DEMO_SCOOTERS: Scooter[] = [
   { id: 'demo-311', scooter_code: 'DEMO-311', model: 'YOTO S4 · demo', battery: 41, latitude: 41.299, longitude: 69.280, status: 'available' },
   { id: 'demo-422', scooter_code: 'DEMO-422', model: 'YOTO S4 · demo', battery: 91, latitude: 41.315, longitude: 69.250, status: 'available' },
   { id: 'demo-508', scooter_code: 'DEMO-508', model: 'YOTO S4 · demo', battery: 74, latitude: 41.304, longitude: 69.269, status: 'available' },
+  { id: 'demo-610', scooter_code: 'DEMO-610', model: 'YOTO S4 · demo', battery: 82, latitude: 41.337, longitude: 69.280, status: 'available' },
+  { id: 'demo-722', scooter_code: 'DEMO-722', model: 'YOTO S4 · demo', battery: 59, latitude: 41.286, longitude: 69.266, status: 'available' },
+  { id: 'demo-835', scooter_code: 'DEMO-835', model: 'YOTO S4 · demo', battery: 97, latitude: 41.310, longitude: 69.310, status: 'available' },
+  { id: 'demo-946', scooter_code: 'DEMO-946', model: 'YOTO S4 · demo', battery: 68, latitude: 41.283, longitude: 69.250, status: 'available' },
 ];
 
 export default function MapPage() {
@@ -111,7 +115,10 @@ export default function MapPage() {
     <main className="app-shell">
       <header className="app-topbar">
         <Link href="/map" className="app-brand"><span className="app-brand-mark">S</span> SCOOTER</Link>
-        <div className="app-account"><span>{account.name}</span><button type="button" onClick={signOut} aria-label="Chiqish"><LogOut size={18}/></button></div>
+        <div className="app-header-actions">
+          <Link className="app-wallet-link" href="/wallet"><CreditCard size={17}/><span>{account.balance.toLocaleString('uz-UZ')} so‘m<small>Balansni to‘ldirish</small></span></Link>
+          <div className="app-account"><span>{account.name}</span><button type="button" onClick={signOut} aria-label="Chiqish"><LogOut size={18}/></button></div>
+        </div>
       </header>
 
       <section className="app-content">

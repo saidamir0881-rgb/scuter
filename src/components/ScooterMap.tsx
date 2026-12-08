@@ -45,7 +45,8 @@ const COLORS: Record<string, string> = {
 
 // Approximate riding boundary from the user's reference image; make this editable for the operator.
 const RIDE_CENTER: [number, number] = [69.267, 41.31];
-const RIDE_RADIUS_METERS = 2200;
+const RIDE_RADIUS_METERS = 4000;
+const OUTER_BOUNDARY_RADIUS_METERS = 5700;
 const ZONE_BOUNDS = [[68.7, 40.8], [69.9, 40.8], [69.9, 41.8], [68.7, 41.8], [68.7, 40.8]];
 
 function circleRing(center: [number, number], radiusMeters: number, reverse = false): number[][] {
@@ -62,6 +63,7 @@ function circleRing(center: [number, number], radiusMeters: number, reverse = fa
 
 const allowedRing = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS);
 const forbiddenHole = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS, true);
+const outerBoundaryRing = circleRing(RIDE_CENTER, OUTER_BOUNDARY_RADIUS_METERS);
 const noRidePolygon = [ZONE_BOUNDS, forbiddenHole];
 
 function addYandexZones(api: YandexApi, map: YandexMapInstance) {
@@ -72,6 +74,10 @@ function addYandexZones(api: YandexApi, map: YandexMapInstance) {
   map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: [allowedRing] },
     style: { fill: 'rgba(65, 145, 27, 0.11)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1851 },
+  }));
+  map.addChild(new api.YMapFeature({
+    geometry: { type: 'Polygon', coordinates: [outerBoundaryRing] },
+    style: { fill: 'rgba(190, 66, 245, 0.01)', stroke: [{ color: '#bd42f5', width: 3 }], zIndex: 1852 },
   }));
 }
 
@@ -124,6 +130,7 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
   const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+  const outerBoundaryPositions = outerBoundaryRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   return (
     <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={13} style={{ height: '100%', width: '100%' }}>
       <TileLayer
@@ -133,6 +140,7 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
       <LocateControl />
       <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.23, weight: 2 }} />
       <Polygon positions={allowedPositions} pathOptions={{ color: '#4b9b24', fillColor: '#4b9b24', fillOpacity: 0.1, weight: 3 }} />
+      <Polygon positions={outerBoundaryPositions} pathOptions={{ color: '#bd42f5', fillOpacity: 0, weight: 3 }} />
       {scooters.map((scooter) => (
         <Marker
           key={scooter.id}
@@ -282,6 +290,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
           features: [
             { type: 'Feature', properties: { color: '#dc2626' }, geometry: { type: 'Polygon', coordinates: noRidePolygon } },
             { type: 'Feature', properties: { color: '#4b9b24' }, geometry: { type: 'Polygon', coordinates: [allowedRing] } },
+            { type: 'Feature', properties: { color: '#bd42f5' }, geometry: { type: 'LineString', coordinates: outerBoundaryRing } },
           ],
         } as const;
         map.addSource('scooter-zones', { type: 'geojson', data: zones as never });
