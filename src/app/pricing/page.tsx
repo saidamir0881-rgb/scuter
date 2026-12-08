@@ -1,24 +1,6 @@
+'use client';
+import { useEffect,useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-
-export default function Pricing() {
-  return (
-    <main className="app-shell">
-      <header className="app-topbar">
-        <Link className="app-brand" href="/map"><span className="app-brand-mark">S</span> SCOOTER</Link>
-        <Link className="app-text-link" href="/map"><ArrowLeft size={16}/> Xarita</Link>
-      </header>
-      <section className="pricing-shell">
-        <div className="eyebrow">ANIQ VA SHAFFOF TARIF</div>
-        <h1>Safar uchun to‘lov</h1>
-        <p>Samokatni ochish narxi va safar davomiyligi bo‘yicha hisoblanadi.</p>
-        <div className="pricing-cards">
-          <article><span>SAFARNI BOSHLASH</span><strong>1 900 <small>so‘m</small></strong><p>Samokat qulfini ochish uchun bir martalik to‘lov.</p></article>
-          <article><span>HAR BIR DAQIQA</span><strong>1 000 <small>so‘m</small></strong><p>Safar davomida har bir daqiqa uchun.</p></article>
-        </div>
-        <div className="pricing-example"><span>10 daqiqalik safar</span><strong>11 900 so‘m</strong><small>1 900 so‘m boshlash + 10 × 1 000 so‘m</small></div>
-        <Link className="btn btn-dark" href="/map">Eng yaqin samokatlarni ko‘rish</Link>
-      </section>
-    </main>
-  );
-}
+import { apiFetch } from '../../lib/api';
+export default function Pricing(){const[unlock,setUnlock]=useState(1990);const[minute,setMinute]=useState(1000);const[hour,setHour]=useState(45000);useEffect(()=>{void apiFetch<{data:{unlock_fee:number;price_per_minute:number;hourly_price:number}}>('/pricing').then(r=>{setUnlock(r.data.unlock_fee);setMinute(r.data.price_per_minute);setHour(r.data.hourly_price);}).catch(()=>{});},[]);return <main className="app-shell"><header className="app-topbar"><Link className="app-brand" href="/map"><span className="app-brand-mark">S</span> SCOOTER</Link><Link className="app-text-link" href="/map"><ArrowLeft size={16}/> Xarita</Link></header><section className="pricing-shell"><div className="eyebrow">ANIQ VA SHAFFOF TARIF · DEMO</div><h1>Safar uchun to‘lov</h1><p>Tarifni samokat kartasida tanlang. Minutlik narx har to‘liq daqiqada, soatlik narx esa oldindan yechiladi.</p><div className="pricing-cards"><article><span>SAFARNI BOSHLASH</span><strong>{unlock.toLocaleString('uz-UZ')} <small>so‘m</small></strong><p>Samokat qulfini ochish uchun bir martalik to‘lov.</p></article><article><span>MINUTLIK TARIF</span><strong>{minute.toLocaleString('uz-UZ')} <small>so‘m/daq</small></strong><p>Har to‘liq daqiqada hisoblanadi.</p></article><article><span>SOATLIK TARIF · 60 DAQIQA</span><strong>{hour.toLocaleString('uz-UZ')} <small>so‘m</small></strong><p>Tanlanganda oldindan olinadi; muddatidan oldin to‘xtatilsa qaytarilmaydi.</p></article></div><div className="pricing-example"><span>10 daqiqalik minutlik safar</span><strong>{(unlock+10*minute).toLocaleString('uz-UZ')} so‘m</strong><small>{unlock.toLocaleString('uz-UZ')} so‘m boshlash + 10 × {minute.toLocaleString('uz-UZ')} so‘m</small></div><Link className="btn btn-dark" href="/map">Eng yaqin samokatlarni ko‘rish</Link></section></main>}

@@ -3,15 +3,17 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LocateFixed } from 'lucide-react';
-import { getDemoAccount, saveDemoAccount } from '../lib/demo-account';
+import { apiFetch, saveAuthToken } from '../lib/api';
+import { DemoAccount, saveDemoAccount } from '../lib/demo-account';
 
 export default function AuthScreen({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
   const router = useRouter();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [message, setMessage] = useState('');
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setMessage('');
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') || '').trim().toLowerCase();
     const password = String(form.get('password') || '');
@@ -21,16 +23,18 @@ export default function AuthScreen({ initialMode = 'login' }: { initialMode?: 'l
       return;
     }
 
-    if (mode === 'login') {
-      const account = getDemoAccount();
-      if (!account || account.email !== email) {
-        setMessage('Bu qurilmada hisob topilmadi. Davom etish uchun avval ro‘yxatdan o‘ting.');
-        return;
-      }
-    } else {
-      saveDemoAccount({ name, email });
+    try {
+      const result = await apiFetch<{ data: { user: DemoAccount; token: string } }>(`/auth/${mode}`, {
+        method: 'POST', body: JSON.stringify(mode === 'register' ? { name, email, password } : { email, password }),
+      });
+      saveAuthToken(result.data.token);
+      saveDemoAccount(result.data.user);
+      const requestedNext = new URLSearchParams(window.location.search).get('next');
+      const nextPath = requestedNext?.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '';
+      router.push(result.data.user.role === 'admin' ? '/admin' : nextPath || '/map');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Hisobga kirishda xatolik yuz berdi.');
     }
-    router.push('/map');
   }
 
   return (
@@ -53,7 +57,7 @@ export default function AuthScreen({ initialMode = 'login' }: { initialMode?: 'l
             {mode === 'register' ? 'Kirish' : 'Ro‘yxatdan o‘tish'}
           </button>
         </p>
-        <p className="auth-integration-note">YOTO hisobi va haqiqiy safarlar uchun YOTO xizmatining operator API’si ulanishi kerak.</p>
+        <p className="auth-integration-note">Demo hisobingiz va balansingiz serverdagi ma’lumotlar bazasida saqlanadi.</p>
       </section>
     </main>
   );

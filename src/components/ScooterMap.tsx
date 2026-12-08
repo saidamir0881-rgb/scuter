@@ -131,7 +131,7 @@ function LocateControl() {
   );
 }
 
-function OSMMap({ scooters }: { scooters: Scooter[] }) {
+function OSMMap({ scooters, onSelect }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void }) {
   const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
@@ -154,6 +154,7 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
             iconSize: [30, 30],
             iconAnchor: [15, 30],
           })}
+          eventHandlers={{ click: () => onSelect(scooter) }}
         >
           <Popup>
             <b>{scooter.scooter_code}</b><br />
@@ -394,11 +395,11 @@ function syncMarkers(
   });
 }
 
-export default function ScooterMap({ scooters }: { scooters: Scooter[] }) {
+export default function ScooterMap({ scooters, onScooterSelect }: { scooters: Scooter[]; onScooterSelect?: (scooter: Scooter | null) => void }) {
   const apiKey = process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY;
   const [provider, setProvider] = useState<'yandex' | 'openfreemap' | 'osm' | 'loading'>(apiKey ? 'loading' : 'openfreemap');
   const [selected, setSelected] = useState<Scooter | null>(null);
-  const onSelect = useCallback((scooter: Scooter | null) => setSelected(scooter), []);
+  const onSelect = useCallback((scooter: Scooter | null) => { setSelected(scooter); onScooterSelect?.(scooter); }, [onScooterSelect]);
   const yandexReady = useCallback(() => setProvider('yandex'), []);
   const yandexFallback = useCallback(() => setProvider('openfreemap'), []);
   const fallback = useCallback(() => setProvider('osm'), []);
@@ -411,7 +412,7 @@ export default function ScooterMap({ scooters }: { scooters: Scooter[] }) {
     <div className="map-canvas-wrap">
       {(provider === 'loading' || provider === 'yandex') && apiKey && <YandexMap scooters={scooters} onSelect={onSelect} onFallback={yandexFallback} onReady={yandexReady} />}
       {provider === 'openfreemap' && <OpenFreeMap scooters={scooters} onSelect={onSelect} onFallback={fallback} />}
-      {provider === 'osm' && <OSMMap scooters={scooters} />}
+      {provider === 'osm' && <OSMMap scooters={scooters} onSelect={onSelect} />}
       {provider === 'loading' && <div className="map-loading">Yandex xaritasi yuklanmoqda…</div>}
       <div className="map-provider-badge">
         {provider === 'yandex' ? 'Yandex Maps' : provider === 'osm' ? 'OpenStreetMap' : provider === 'loading' ? 'Yandex xaritasi yuklanmoqda…' : 'OpenFreeMap · MapLibre'}
