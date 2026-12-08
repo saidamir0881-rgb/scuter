@@ -69,11 +69,11 @@ const noRidePolygon = [ZONE_BOUNDS, forbiddenHole];
 function addYandexZones(api: YandexApi, map: YandexMapInstance) {
   map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: noRidePolygon },
-    style: { fill: 'rgba(220, 38, 38, 0.25)', stroke: [{ color: '#dc2626', width: 2 }], zIndex: 1850 },
+    style: { fill: 'rgba(220, 38, 38, 0.3)', stroke: [{ color: '#dc2626', width: 2 }], zIndex: 1850 },
   }));
   map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: [allowedRing] },
-    style: { fill: 'rgba(65, 145, 27, 0.11)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1851 },
+    style: { fill: 'rgba(65, 145, 27, 0.16)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1851 },
   }));
   map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: [outerBoundaryRing] },
@@ -132,14 +132,14 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const outerBoundaryPositions = outerBoundaryRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   return (
-    <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={13} style={{ height: '100%', width: '100%' }}>
+    <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={11} style={{ height: '100%', width: '100%' }}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <LocateControl />
-      <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.23, weight: 2 }} />
-      <Polygon positions={allowedPositions} pathOptions={{ color: '#4b9b24', fillColor: '#4b9b24', fillOpacity: 0.1, weight: 3 }} />
+      <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.3, weight: 2 }} />
+      <Polygon positions={allowedPositions} pathOptions={{ color: '#4b9b24', fillColor: '#4b9b24', fillOpacity: 0.16, weight: 3 }} />
       <Polygon positions={outerBoundaryPositions} pathOptions={{ color: '#bd42f5', fillOpacity: 0, weight: 3 }} />
       {scooters.map((scooter) => (
         <Marker
@@ -168,7 +168,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<YandexMapInstance | null>(null);
   const markersRef = useRef<unknown[]>([]);
-  const zoomRef = useRef(12);
+  const zoomRef = useRef(11);
   const scootersRef = useRef(scooters);
   const selectRef = useRef(onSelect);
   scootersRef.current = scooters;
@@ -202,7 +202,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
     loadYandex(process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY || '')
       .then((api) => {
         if (!active || !host.current) return;
-        map = new api.YMap(host.current, { location: { center: RIDE_CENTER, zoom: 12 } });
+        map = new api.YMap(host.current, { location: { center: RIDE_CENTER, zoom: 11 } });
         map.addChild(new api.YMapDefaultSchemeLayer({ theme: 'light' }));
         map.addChild(new api.YMapDefaultFeaturesLayer({ zIndex: 1800 }));
         addYandexZones(api, map);
@@ -278,7 +278,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
 
     import('maplibre-gl').then(({ Map, NavigationControl, GeolocateControl, Marker }) => {
       if (!active || !host.current) return;
-      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: RIDE_CENTER, zoom: 12 });
+      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: RIDE_CENTER, zoom: 11 });
       map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
       map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
       map.on('load', () => {
