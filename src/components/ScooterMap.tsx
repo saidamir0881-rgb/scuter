@@ -45,8 +45,8 @@ const COLORS: Record<string, string> = {
 
 // Approximate riding boundary from the user's reference image; make this editable for the operator.
 const RIDE_CENTER: [number, number] = [69.267, 41.31];
-const RIDE_RADIUS_METERS = 4000;
-const OUTER_BOUNDARY_RADIUS_METERS = 5700;
+const RIDE_RADIUS_METERS = 3800;
+const OUTER_BOUNDARY_RADIUS_METERS = 6000;
 const ZONE_BOUNDS = [[68.7, 40.8], [69.9, 40.8], [69.9, 41.8], [68.7, 41.8], [68.7, 40.8]];
 
 function circleRing(center: [number, number], radiusMeters: number, reverse = false): number[][] {
@@ -132,7 +132,7 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const outerBoundaryPositions = outerBoundaryRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   return (
-    <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={11} style={{ height: '100%', width: '100%' }}>
+    <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={11.6} style={{ height: '100%', width: '100%' }}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -168,7 +168,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<YandexMapInstance | null>(null);
   const markersRef = useRef<unknown[]>([]);
-  const zoomRef = useRef(11);
+  const zoomRef = useRef(11.6);
   const scootersRef = useRef(scooters);
   const selectRef = useRef(onSelect);
   scootersRef.current = scooters;
@@ -202,7 +202,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
     loadYandex(process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY || '')
       .then((api) => {
         if (!active || !host.current) return;
-        map = new api.YMap(host.current, { location: { center: RIDE_CENTER, zoom: 11 } });
+        map = new api.YMap(host.current, { location: { center: RIDE_CENTER, zoom: 11.6 } });
         map.addChild(new api.YMapDefaultSchemeLayer({ theme: 'light' }));
         map.addChild(new api.YMapDefaultFeaturesLayer({ zIndex: 1800 }));
         addYandexZones(api, map);
@@ -278,7 +278,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
 
     import('maplibre-gl').then(({ Map, NavigationControl, GeolocateControl, Marker }) => {
       if (!active || !host.current) return;
-      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: RIDE_CENTER, zoom: 11 });
+      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: RIDE_CENTER, zoom: 11.6 });
       map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
       map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
       map.on('load', () => {
