@@ -1,9 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, LocateFixed } from 'lucide-react';
+import { LocateFixed } from 'lucide-react';
 import { getDemoAccount, saveDemoAccount } from '../lib/demo-account';
 
 export default function AuthScreen({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
@@ -36,7 +35,6 @@ export default function AuthScreen({ initialMode = 'login' }: { initialMode?: 'l
 
   return (
     <main className="auth-shell">
-      <Link className="auth-back" href="/map"><ArrowLeft size={18}/> Xarita</Link>
       <section className="auth-card app-auth-card">
         <div className="auth-brand"><span className="app-brand-mark"><LocateFixed size={19}/></span><span>SCOOTER</span></div>
         <div className="eyebrow">TOSHKENTDA SAMOKAT IJARASI</div>
