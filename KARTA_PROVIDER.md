@@ -1,3 +1,7 @@
-# Karta.uz tekshiruvi
+# Xarita provayderi
 
-Dastlabki tekshiruvda `karta.uz` uchun ishlatishga tayyor, ochiq va ruxsat shartlari aniq bo‘lgan rasmiy dasturchi hujjatlari tasdiqlanmadi; sayt manzili ham tekshiruv vositasida ochilmadi. Shu sabab loyiha Karta.uz bilan integratsiya qilingan deb ko‘rsatmaydi. Hozir Leaflet + OpenStreetMap ishlatiladi; provayderni keyin almashtirish mumkin.
+Asosiy xarita Yandex Maps JavaScript API 3.0 orqali ishlaydi. Yandex xaritasini yoqish uchun `NEXT_PUBLIC_YANDEX_MAPS_API_KEY` kalitini `.env.local` fayliga va Vercel loyihasining Production environment variables bo‘limiga qo‘shib, qayta deploy qiling.
+
+Yandex kaliti sozlanmagan yoki xarita API yuklanmagan holatda ilova OpenFreeMap’ga o‘tadi; OpenFreeMap ham ochilmasa OpenStreetMap zaxira xarita sifatida ishlaydi. Yandex kaliti HTTP Referer domenlariga cheklangan bo‘lishi kerak.
+
+Yandex xaritalari JS API 3.0’ning [rasmiy tezkor qo‘llanmasi](https://yandex.ru/maps-api/docs/js-api/common/quickstart.html) asosida ulangan.
