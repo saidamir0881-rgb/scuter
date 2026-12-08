@@ -46,6 +46,8 @@ async function ready() {
       CREATE TABLE IF NOT EXISTS rentals (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id), scooter_id UUID NOT NULL REFERENCES scooters(id), status TEXT NOT NULL DEFAULT 'active', start_time TIMESTAMPTZ NOT NULL DEFAULT now(), end_time TIMESTAMPTZ, unlock_fee BIGINT NOT NULL, price_per_minute BIGINT NOT NULL, tariff TEXT NOT NULL DEFAULT 'minute', hourly_price BIGINT NOT NULL DEFAULT 45000, billed_minutes INTEGER NOT NULL DEFAULT 0, total_price BIGINT NOT NULL DEFAULT 0, ended_reason TEXT);
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS tariff TEXT NOT NULL DEFAULT 'minute';
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS hourly_price BIGINT NOT NULL DEFAULT 45000;
+      ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_at TIMESTAMPTZ;
+      ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_ms BIGINT NOT NULL DEFAULT 0;
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_scooter ON rentals(scooter_id) WHERE status = 'active';
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_user ON rentals(user_id) WHERE status = 'active';
       CREATE TABLE IF NOT EXISTS transactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id), rental_id UUID REFERENCES rentals(id), type TEXT NOT NULL, amount BIGINT NOT NULL, balance_after BIGINT NOT NULL CHECK (balance_after >= 0), idempotency_key TEXT NOT NULL UNIQUE, description TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -93,10 +95,12 @@ async function requireUser(req: express.Request,res: express.Response,admin=fals
   return user;
 }
 async function transaction<T>(work: (client: PoolClient)=>Promise<T>): Promise<T> { const client=await db().connect(); try { await client.query('BEGIN'); const out=await work(client); await client.query('COMMIT'); return out; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); } }
-type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string };
+type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; paused_at?:Date|null; paused_ms?:string|number; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string };
 async function finishRental(client: PoolClient, rental: RentalRow, reason: string, requestedMinutes?: number) {
   const user=(await client.query('SELECT balance FROM users WHERE id=$1 FOR UPDATE',[rental.user_id])).rows[0];
-  const elapsed=elapsedFullMinutes(rental.start_time.getTime(),requestedMinutes === undefined ? Date.now() : rental.start_time.getTime()+requestedMinutes*60_000);
+  const activeStart=rental.start_time.getTime()+Number(rental.paused_ms||0);
+  const activeEnd=rental.paused_at ? new Date(rental.paused_at).getTime() : Date.now();
+  const elapsed=elapsedFullMinutes(activeStart,requestedMinutes === undefined ? activeEnd : activeStart+requestedMinutes*60_000);
   if(rental.tariff==='hour'){
     const duration=Math.min(60,elapsed);const total=Number(rental.total_price);const balance=Number(user.balance);
     await client.query("UPDATE rentals SET status='completed',end_time=now(),billed_minutes=$1,ended_reason=$2 WHERE id=$3 AND status='active'",[duration,reason,rental.id]);
@@ -117,7 +121,8 @@ async function finishRental(client: PoolClient, rental: RentalRow, reason: strin
 async function reconcileRental(id: string) {
   return transaction(async client => {
     const result=await client.query("SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.id=$1 AND r.status='active' FOR UPDATE OF r",[id]); if(!result.rowCount)return null;
-    const rental=result.rows[0] as RentalRow; const elapsed=elapsedFullMinutes(rental.start_time.getTime(),Date.now());
+    const rental=result.rows[0] as RentalRow; if(rental.paused_at)return rental;
+    const elapsed=elapsedFullMinutes(rental.start_time.getTime()+Number(rental.paused_ms||0),Date.now());
     if(rental.tariff==='hour')return elapsed>=60?finishRental(client,rental,'hour_complete',60):rental;
     const due=Math.max(0,elapsed-Number(rental.billed_minutes)); if(!due)return rental;
     const user=(await client.query('SELECT balance FROM users WHERE id=$1 FOR UPDATE',[rental.user_id])).rows[0]; const rate=Number(rental.price_per_minute); let balance=Number(user.balance); const payable=affordableMinutes(balance,due,rate);
@@ -174,6 +179,25 @@ app.get('/api/rentals/current',asyncRoute(async(req,res)=>{
   res.json({data:{...fresh,balance:Number(fresh.balance),total_price:Number(fresh.total_price),unlock_fee:Number(fresh.unlock_fee),price_per_minute:Number(fresh.price_per_minute),auto_ended:reconciled?.status==='completed'}});
 }));
 app.post('/api/rentals/end',asyncRoute(async(req,res)=>{await ready();const parsed=z.object({rental_id:z.string().uuid().optional()}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:{message:'Ijara ma’lumotlari noto‘g‘ri.'}});const user=await requireUser(req,res);if(!user)return;const id=parsed.data.rental_id||String((await db().query("SELECT id FROM rentals WHERE user_id=$1 AND status='active'",[user.id])).rows[0]?.id||'');if(!id)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});const result=await transaction(async client=>{const r=(await client.query("SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.id=$1 AND r.user_id=$2 AND r.status='active' FOR UPDATE OF r",[id,user.id])).rows[0] as RentalRow|undefined;if(!r)return null;return finishRental(client,r,'manual');});if(!result)return res.status(409).json({error:{message:'Ijara allaqachon yakunlangan.'}});res.json({data:result,message:'Ijara yakunlandi.'});}));
+app.post('/api/rentals/pause',asyncRoute(async(req,res)=>{
+  await ready();const parsed=z.object({rental_id:z.string().uuid(),action:z.enum(['pause','resume'])}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:{message:'Ijara boshqaruvi noto‘g‘ri.'}});
+  const user=await requireUser(req,res);if(!user)return;
+  if(parsed.data.action==='pause'){
+    const active=(await db().query("SELECT id FROM rentals WHERE id=$1 AND user_id=$2 AND status='active'",[parsed.data.rental_id,user.id])).rows[0];
+    if(!active)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});
+    await reconcileRental(active.id);
+  }
+  const rental=await transaction(async client=>{
+    const row=(await client.query("SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.id=$1 AND r.user_id=$2 AND r.status='active' FOR UPDATE OF r",[parsed.data.rental_id,user.id])).rows[0] as RentalRow|undefined;
+    if(!row)return null;
+    if(parsed.data.action==='pause'&&!row.paused_at) await client.query('UPDATE rentals SET paused_at=now() WHERE id=$1',[row.id]);
+    if(parsed.data.action==='resume'&&row.paused_at) await client.query('UPDATE rentals SET paused_ms=paused_ms+floor(extract(epoch FROM (now()-paused_at))*1000)::bigint,paused_at=NULL WHERE id=$1',[row.id]);
+    return (await client.query('SELECT r.*,s.scooter_code,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.id=$1',[row.id])).rows[0];
+  });
+  if(!rental)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});
+  res.json({data:{...rental,balance:Number(rental.balance),total_price:Number(rental.total_price),unlock_fee:Number(rental.unlock_fee),price_per_minute:Number(rental.price_per_minute)}});
+}));
 app.get('/api/rentals/history',asyncRoute(async(req,res)=>{await ready();const user=await requireUser(req,res);if(!user)return;const rows=await db().query('SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.user_id=$1 ORDER BY r.start_time DESC LIMIT 100',[user.id]);res.json({data:rows.rows});}));
 app.post('/api/demo/topup',asyncRoute(async(req,res)=>{
   await ready();const user=await requireUser(req,res);if(!user)return;

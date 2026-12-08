@@ -15,6 +15,7 @@ type Scooter = {
 };
 
 type ParkingStation = { id: string; name: string; latitude: number; longitude: number; capacity: number };
+type UserPosition = { latitude: number; longitude: number } | null;
 
 const PARKING_STATIONS: ParkingStation[] = [
   { id: 'parking-center', name: 'Markaziy turargoh', latitude: 41.311, longitude: 69.278, capacity: 12 },
@@ -131,7 +132,15 @@ function LocateControl() {
   );
 }
 
-function OSMMap({ scooters, onSelect }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void }) {
+function Recenter({ userPosition }: { userPosition: UserPosition }) {
+  const map = useMap();
+  useEffect(() => {
+    if (userPosition) map.flyTo([userPosition.latitude, userPosition.longitude], 16, { duration: 0.8 });
+  }, [map, userPosition]);
+  return null;
+}
+
+function OSMMap({ scooters, onSelect, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; userPosition: UserPosition }) {
   const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
@@ -142,6 +151,7 @@ function OSMMap({ scooters, onSelect }: { scooters: Scooter[]; onSelect: (scoote
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <LocateControl />
+      <Recenter userPosition={userPosition} />
       <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.3, weight: 2 }} />
       <Polygon positions={allowedPositions} pathOptions={{ color: '#bd42f5', fillColor: '#fff', fillOpacity: 0.82, weight: 3 }} />
       {scooters.map((scooter) => (
@@ -173,7 +183,7 @@ function OSMMap({ scooters, onSelect }: { scooters: Scooter[]; onSelect: (scoote
   );
 }
 
-function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; onReady: () => void }) {
+function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; onReady: () => void; userPosition: UserPosition }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<YandexMapInstance | null>(null);
   const markersRef = useRef<unknown[]>([]);
@@ -255,6 +265,10 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
     if (api && map) syncMarkers(api, map);
   }, [scooters, syncMarkers]);
 
+  useEffect(() => {
+    if (userPosition) mapRef.current?.setLocation({ center: [userPosition.longitude, userPosition.latitude], zoom: 16, duration: 500 });
+  }, [userPosition]);
+
   const locate = () => {
     if (!navigator.geolocation || !mapRef.current) return;
     navigator.geolocation.getCurrentPosition(
@@ -283,7 +297,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
   );
 }
 
-function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void }) {
+function OpenFreeMap({ scooters, onSelect, onFallback, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; userPosition: UserPosition }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
   const markersRef = useRef<import('maplibre-gl').Marker[]>([]);
@@ -344,6 +358,10 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
     }
   }, [scooters, onSelect]);
 
+  useEffect(() => {
+    if (userPosition) mapRef.current?.flyTo({ center: [userPosition.longitude, userPosition.latitude], zoom: 16, duration: 800 });
+  }, [userPosition]);
+
   return <div ref={host} className="openfreemap-canvas" />;
 }
 
@@ -395,7 +413,7 @@ function syncMarkers(
   });
 }
 
-export default function ScooterMap({ scooters, onScooterSelect }: { scooters: Scooter[]; onScooterSelect?: (scooter: Scooter | null) => void }) {
+export default function ScooterMap({ scooters, onScooterSelect, userPosition = null }: { scooters: Scooter[]; onScooterSelect?: (scooter: Scooter | null) => void; userPosition?: UserPosition }) {
   const apiKey = process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY;
   const [provider, setProvider] = useState<'yandex' | 'openfreemap' | 'osm' | 'loading'>(apiKey ? 'loading' : 'openfreemap');
   const [selected, setSelected] = useState<Scooter | null>(null);
@@ -410,9 +428,9 @@ export default function ScooterMap({ scooters, onScooterSelect }: { scooters: Sc
 
   return (
     <div className="map-canvas-wrap">
-      {(provider === 'loading' || provider === 'yandex') && apiKey && <YandexMap scooters={scooters} onSelect={onSelect} onFallback={yandexFallback} onReady={yandexReady} />}
-      {provider === 'openfreemap' && <OpenFreeMap scooters={scooters} onSelect={onSelect} onFallback={fallback} />}
-      {provider === 'osm' && <OSMMap scooters={scooters} onSelect={onSelect} />}
+      {(provider === 'loading' || provider === 'yandex') && apiKey && <YandexMap scooters={scooters} onSelect={onSelect} onFallback={yandexFallback} onReady={yandexReady} userPosition={userPosition} />}
+      {provider === 'openfreemap' && <OpenFreeMap scooters={scooters} onSelect={onSelect} onFallback={fallback} userPosition={userPosition} />}
+      {provider === 'osm' && <OSMMap scooters={scooters} onSelect={onSelect} userPosition={userPosition} />}
       {provider === 'loading' && <div className="map-loading">Yandex xaritasi yuklanmoqda…</div>}
       <div className="map-provider-badge">
         {provider === 'yandex' ? 'Yandex Maps' : provider === 'osm' ? 'OpenStreetMap' : provider === 'loading' ? 'Yandex xaritasi yuklanmoqda…' : 'OpenFreeMap · MapLibre'}

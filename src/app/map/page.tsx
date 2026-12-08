@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { CreditCard, LocateFixed, LogOut, RefreshCw } from 'lucide-react';
+import { CreditCard, LocateFixed, LogOut, Pause, Play, RefreshCw } from 'lucide-react';
 import { clearDemoAccount, DemoAccount, getDemoAccount } from '../../lib/demo-account';
 import { apiFetch, apiLogout, usesLocalDemo } from '../../lib/api';
 
@@ -59,6 +59,20 @@ const EXTRA_SCOOTERS: Scooter[] = Array.from({ length: 30 }, (_, index) => {
 });
 const SAMPLE_INVENTORY = [...SAMPLE_SCOOTERS, ...EXTRA_SCOOTERS];
 
+function formatDuration(seconds: number) {
+  const safeSeconds = Math.max(0, seconds);
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const remainder = safeSeconds % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+}
+
+function rentalSeconds(rental: any, now: number) {
+  const end = rental.paused_at ? new Date(rental.paused_at).getTime() : now;
+  const pausedMs = Number(rental.paused_ms || 0);
+  return Math.max(0, Math.floor((end - new Date(rental.start_time).getTime() - pausedMs) / 1000));
+}
+
 export default function MapPage() {
   const router = useRouter();
   const [account, setAccount] = useState<DemoAccount | null>(null);
@@ -75,6 +89,7 @@ export default function MapPage() {
   const [pricing, setPricing] = useState({unlock_fee:1990,price_per_minute:1000,hourly_price:45000});
   const [tariff, setTariff] = useState<'minute'|'hour'>('minute');
   const [startingRental, setStartingRental] = useState(false);
+  const [updatingPause, setUpdatingPause] = useState(false);
   const [showTariffPicker, setShowTariffPicker] = useState(false);
 
   const selectScooterOnMap = useCallback((scooter: Scooter | null) => {
@@ -124,10 +139,14 @@ export default function MapPage() {
     } catch { /* transient refresh error */ }
   }
 
-  const visibleScooters = useMemo(() => scooters
-    .filter((scooter) => (filter === 'all' || scooter.status === filter)
-      && `${scooter.scooter_code} ${scooter.model}`.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => position ? distance(position, a) - distance(position, b) : 0), [filter, position, query, scooters]);
+  const visibleScooters = useMemo(() => {
+    if (activeRental) return scooters.filter((scooter) => scooter.id === activeRental.scooter_id);
+    const matches = scooters
+      .filter((scooter) => (position ? scooter.status === 'available' : filter === 'all' || scooter.status === filter)
+        && `${scooter.scooter_code} ${scooter.model}`.toLowerCase().includes(query.toLowerCase()))
+      .sort((a, b) => position ? distance(position, a) - distance(position, b) : 0);
+    return position ? matches.slice(0, 8) : matches;
+  }, [activeRental, filter, position, query, scooters]);
 
   function locate() {
     if (!navigator.geolocation) {
@@ -171,6 +190,18 @@ export default function MapPage() {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Ijarani tugatib bo‘lmadi.'); }
   }
 
+  async function toggleRentalPause() {
+    if (!activeRental || updatingPause) return;
+    setUpdatingPause(true);
+    try {
+      const action = activeRental.paused_at ? 'resume' : 'pause';
+      const result = await apiFetch<{data:any}>(`/rentals/pause`, {method:'POST',body:JSON.stringify({rental_id:activeRental.id,action})});
+      setActiveRental(result.data);
+      setMessage(action === 'pause' ? 'Ijara pauza qilindi. Pauza paytida haq olinmaydi.' : 'Ijara davom etmoqda.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Ijara holatini o‘zgartirib bo‘lmadi.'); }
+    finally { setUpdatingPause(false); }
+  }
+
   if (!account) return <main className="app-shell"><div className="notice">Hisob tekshirilmoqda…</div></main>;
 
   return (
@@ -190,11 +221,11 @@ export default function MapPage() {
         </div>
         <div className="app-map-layout">
           <aside className="app-scooter-panel">
-            <div className="app-panel-title"><div><strong>Yaqin samokatlar <small style={{color:'#8e4dff'}}>DEMO</small></strong><span>{visibleScooters.filter((s)=>s.status==='available').length} ta mavjud</span></div><button type="button" onClick={() => void loadScooters()} aria-label="Yangilash"><RefreshCw size={17}/></button></div>
-            <input className="map-search" placeholder="Samokat kodini qidirish" value={query} onChange={(event) => setQuery(event.target.value)}/>
+            <div className="app-panel-title"><div><strong>{activeRental ? 'Faol ijara' : 'Yaqin samokatlar'}</strong><span>{activeRental ? 'Boshqa samokatlar yashirildi' : position ? `${visibleScooters.length} ta eng yaqin samokat` : `${visibleScooters.filter((s)=>s.status==='available').length} ta mavjud`}</span></div><button type="button" onClick={() => void loadScooters()} aria-label="Yangilash"><RefreshCw size={17}/></button></div>
+            {!activeRental && <><input className="map-search" placeholder="Samokat kodini qidirish" value={query} onChange={(event) => setQuery(event.target.value)}/>
             <select className="map-search" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Samokat holati">
               <option value="available">Mavjud samokatlar</option><option value="all">Barchasi</option><option value="rented">Ijarada</option><option value="offline">Aloqasiz</option>
-            </select>
+            </select></>}
             {message && <p className="app-status-message">{message}</p>}
             {visibleScooters.length ? visibleScooters.slice(0, 8).map((scooter) => (
               <article className={`app-scooter-row ${selectedId===scooter.id?'app-scooter-row-selected':''}`} key={scooter.id}>
@@ -203,14 +234,14 @@ export default function MapPage() {
               </article>
             )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Qidiruv yoki holat filtrini o‘zgartirib ko‘ring.</p></div>}
             <div className="app-zone-legend"><span><i className="ride-dot"/> Oq hudud — yurish mumkin</span><span><i className="no-ride-dot"/> Qizil — yurish mumkin emas</span><span><i className="parking-dot"/> Samokat turargohi</span></div>
-            <Link className="app-pricing-link" href="/pricing">Tarif: {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m boshlash + {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m / daqiqa</Link>
+            {!activeRental && <Link className="app-pricing-link" href="/pricing">Tarif: {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m boshlash + {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m / daqiqa</Link>}
           </aside>
           <div className="app-map-box">
-            <ScooterMap scooters={visibleScooters} onScooterSelect={selectScooterOnMap}/>
+            <ScooterMap scooters={visibleScooters} onScooterSelect={selectScooterOnMap} userPosition={position}/>
             <div className="app-zone-chip"><span><i className="ride-dot"/> Oq hudud</span><span><i className="no-ride-dot"/> Taqiqlangan</span><span><i className="parking-dot"/> Turargohlar</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
-              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.tariff==='hour'?'Soatlik demo ijara':'Minutlik demo ijara'} davom etmoqda</small></div></div><div className="app-sheet-prices"><span>{Math.min(activeRental.tariff==='hour'?60:1440,Math.floor((serverTime-new Date(activeRental.start_time).getTime())/60000))} daqiqa <small>davomiyligi</small></span><span>{Number(activeRental.total_price).toLocaleString('uz-UZ')} so‘m <small>hisoblangan</small></span></div><div className="app-sheet-prices"><span>Balans</span><strong>{Number(activeRental.balance).toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. To‘liq 60 daqiqada ijara avtomatik tugaydi.</p>}<button className="app-scan-button" type="button" onClick={()=>void endRental()}>Ijarani tugatish</button></>
+              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.paused_at?'Pauzada':'Ijara davom etmoqda'} · {activeRental.tariff==='hour'?'Soatlik tarif':'Daqiqalik tarif'}</small></div></div><div className="rental-live-stats"><div><small>VAQT</small><strong>{formatDuration(rentalSeconds(activeRental,serverTime))}</strong></div><div><small>{activeRental.tariff==='hour'?'OLDINDAN TO‘LANGAN':'JORIY XARAJAT'}</small><strong>{(activeRental.tariff==='hour'?Number(activeRental.total_price):Number(activeRental.unlock_fee)+Math.floor(rentalSeconds(activeRental,serverTime)*Number(activeRental.price_per_minute)/60)).toLocaleString('uz-UZ')} <small>so‘m</small></strong></div></div><div className="app-sheet-prices"><span>Qolgan balans</span><strong>{Number(activeRental.balance).toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. Pauza vaqti 60 daqiqaga kirmaydi.</p>}<div className="rental-actions"><button className="rental-pause-button" type="button" disabled={updatingPause} onClick={()=>void toggleRentalPause()}>{activeRental.paused_at?<><Play size={16}/> Davom ettirish</>:<><Pause size={16}/> Pauza qilish</>}</button><button className="rental-stop-button" type="button" onClick={()=>void endRental()}>To‘xtatish</button></div></>
               : <>{visibleScooters.find((s)=>s.id===selectedId) ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code}</strong><small>🔋 {visibleScooters.find((s)=>s.id===selectedId)?.battery}% · Ijaraga tayyor</small></div></div><button className="app-scan-button" type="button" onClick={()=>setShowTariffPicker(true)}>Tarifni tanlash</button></> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Xaritadagi yoki ro‘yxatdagi samokatni bosing</small></div></div>}</>}
             </section>
           </div>
