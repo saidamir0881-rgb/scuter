@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { MapContainer, TileLayer, Marker, Popup, Polygon, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polygon, Polyline, useMap } from 'react-leaflet';
 
 type Scooter = {
   id: string;
@@ -15,6 +15,7 @@ type Scooter = {
 };
 
 type ParkingStation = { id: string; name: string; latitude: number; longitude: number; capacity: number };
+type RoutePoint = { latitude: number; longitude: number };
 type UserPosition = { latitude: number; longitude: number } | null;
 
 const PARKING_STATIONS: ParkingStation[] = [
@@ -39,7 +40,7 @@ type YandexApi = {
   YMapDefaultSchemeLayer: new (props?: { theme?: 'light' | 'dark' }) => unknown;
   YMapDefaultFeaturesLayer: new (props?: { zIndex?: number }) => unknown;
   YMapMarker: new (props: { coordinates: [number, number] }, element: HTMLElement) => unknown;
-  YMapFeature: new (props: { geometry: { type: 'Polygon'; coordinates: number[][][] }; style: { fill?: string; stroke?: Array<{ color: string; width: number }>; zIndex?: number } }) => unknown;
+  YMapFeature: new (props: { geometry: { type: 'Polygon'; coordinates: number[][][] } | { type: 'LineString'; coordinates: number[][] }; style: { fill?: string; stroke?: Array<{ color: string; width: number }>; zIndex?: number } }) => unknown;
 };
 
 declare global {
@@ -140,7 +141,7 @@ function Recenter({ userPosition }: { userPosition: UserPosition }) {
   return null;
 }
 
-function OSMMap({ scooters, onSelect, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; userPosition: UserPosition }) {
+function OSMMap({ scooters, onSelect, userPosition, routePoints }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; userPosition: UserPosition; routePoints: RoutePoint[] }) {
   const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
@@ -154,6 +155,7 @@ function OSMMap({ scooters, onSelect, userPosition }: { scooters: Scooter[]; onS
       <Recenter userPosition={userPosition} />
       <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.3, weight: 2 }} />
       <Polygon positions={allowedPositions} pathOptions={{ color: '#bd42f5', fillColor: '#fff', fillOpacity: 0.82, weight: 3 }} />
+      {routePoints.length > 1 && <Polyline positions={routePoints.map((point) => [point.latitude, point.longitude] as [number, number])} pathOptions={{ color: '#7c3aed', weight: 6, opacity: 0.88 }} />}
       {scooters.map((scooter) => (
         <Marker
           key={scooter.id}
@@ -183,15 +185,18 @@ function OSMMap({ scooters, onSelect, userPosition }: { scooters: Scooter[]; onS
   );
 }
 
-function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; onReady: () => void; userPosition: UserPosition }) {
+function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition, routePoints }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; onReady: () => void; userPosition: UserPosition; routePoints: RoutePoint[] }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<YandexMapInstance | null>(null);
   const markersRef = useRef<unknown[]>([]);
   const stationMarkersRef = useRef<unknown[]>([]);
+  const routeFeatureRef = useRef<unknown | null>(null);
   const zoomRef = useRef(11.6);
   const scootersRef = useRef(scooters);
+  const routeRef = useRef(routePoints);
   const selectRef = useRef(onSelect);
   scootersRef.current = scooters;
+  routeRef.current = routePoints;
   selectRef.current = onSelect;
 
   const syncMarkers = useCallback((api: YandexApi, map: YandexMapInstance) => {
@@ -235,6 +240,10 @@ function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { 
         map.addChild(new api.YMapDefaultSchemeLayer({ theme: 'light' }));
         map.addChild(new api.YMapDefaultFeaturesLayer({ zIndex: 1800 }));
         addYandexZones(api, map);
+        if (routeRef.current.length > 1) {
+          routeFeatureRef.current = new api.YMapFeature({ geometry: { type: 'LineString', coordinates: routeRef.current.map((point) => [point.longitude, point.latitude]) }, style: { stroke: [{ color: '#7c3aed', width: 6 }], zIndex: 1900 } });
+          map.addChild(routeFeatureRef.current);
+        }
         mapRef.current = map;
         syncMarkers(api, map);
         syncStations(api, map);
@@ -249,6 +258,8 @@ function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { 
       active = false;
       window.clearTimeout(timeout);
       if (map) {
+        if (routeFeatureRef.current) map.removeChild(routeFeatureRef.current);
+        routeFeatureRef.current = null;
         markersRef.current.forEach((marker) => map!.removeChild(marker));
         markersRef.current = [];
         stationMarkersRef.current.forEach((marker) => map!.removeChild(marker));
@@ -258,6 +269,15 @@ function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { 
       mapRef.current = null;
     };
   }, [onFallback, onReady, syncMarkers, syncStations]);
+
+  useEffect(() => {
+    const api = window.ymaps3;
+    const map = mapRef.current;
+    if (!api || !map) return;
+    if (routeFeatureRef.current) map.removeChild(routeFeatureRef.current);
+    routeFeatureRef.current = routePoints.length > 1 ? new api.YMapFeature({ geometry: { type: 'LineString', coordinates: routePoints.map((point) => [point.longitude, point.latitude]) }, style: { stroke: [{ color: '#7c3aed', width: 6 }], zIndex: 1900 } }) : null;
+    if (routeFeatureRef.current) map.addChild(routeFeatureRef.current);
+  }, [routePoints]);
 
   useEffect(() => {
     const api = window.ymaps3;
@@ -297,15 +317,17 @@ function YandexMap({ scooters, onSelect, onFallback, onReady, userPosition }: { 
   );
 }
 
-function OpenFreeMap({ scooters, onSelect, onFallback, userPosition }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; userPosition: UserPosition }) {
+function OpenFreeMap({ scooters, onSelect, onFallback, userPosition, routePoints }: { scooters: Scooter[]; onSelect: (scooter: Scooter | null) => void; onFallback: () => void; userPosition: UserPosition; routePoints: RoutePoint[] }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
   const markersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const stationMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const scootersRef = useRef(scooters);
   const selectRef = useRef(onSelect);
+  const routeRef = useRef(routePoints);
   scootersRef.current = scooters;
   selectRef.current = onSelect;
+  routeRef.current = routePoints;
 
   useEffect(() => {
     let active = true;
@@ -333,6 +355,8 @@ function OpenFreeMap({ scooters, onSelect, onFallback, userPosition }: { scooter
         map.addSource('scooter-zones', { type: 'geojson', data: zones as never });
         map.addLayer({ id: 'scooter-zones-fill', type: 'fill', source: 'scooter-zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
         map.addLayer({ id: 'scooter-zones-line', type: 'line', source: 'scooter-zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
+        map.addSource('scooter-route', { type: 'geojson', data: routeFeature(routeRef.current) as never });
+        map.addLayer({ id: 'scooter-route-line', type: 'line', source: 'scooter-route', paint: { 'line-color': '#7c3aed', 'line-width': 5, 'line-opacity': 0.9 } });
         syncMarkers(Marker, map, markersRef.current, scootersRef.current, (scooter) => selectRef.current(scooter));
         syncStationMarkers(Marker, map, stationMarkersRef.current);
       });
@@ -352,6 +376,11 @@ function OpenFreeMap({ scooters, onSelect, onFallback, userPosition }: { scooter
   }, [onFallback]);
 
   useEffect(() => {
+    const source = mapRef.current?.getSource('scooter-route') as import('maplibre-gl').GeoJSONSource | undefined;
+    if (source) source.setData(routeFeature(routePoints) as never);
+  }, [routePoints]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (map?.isStyleLoaded()) {
       import('maplibre-gl').then(({ Marker }) => syncMarkers(Marker, map, markersRef.current, scooters, onSelect));
@@ -363,6 +392,10 @@ function OpenFreeMap({ scooters, onSelect, onFallback, userPosition }: { scooter
   }, [userPosition]);
 
   return <div ref={host} className="openfreemap-canvas" />;
+}
+
+function routeFeature(points: RoutePoint[]) {
+  return { type: 'FeatureCollection', features: points.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((point) => [point.longitude, point.latitude]) } }] : [] };
 }
 
 function createStationElement(station: ParkingStation) {
@@ -413,7 +446,7 @@ function syncMarkers(
   });
 }
 
-export default function ScooterMap({ scooters, onScooterSelect, userPosition = null }: { scooters: Scooter[]; onScooterSelect?: (scooter: Scooter | null) => void; userPosition?: UserPosition }) {
+export default function ScooterMap({ scooters, onScooterSelect, userPosition = null, routePoints = [] }: { scooters: Scooter[]; onScooterSelect?: (scooter: Scooter | null) => void; userPosition?: UserPosition; routePoints?: RoutePoint[] }) {
   const apiKey = process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY;
   const [provider, setProvider] = useState<'yandex' | 'openfreemap' | 'osm' | 'loading'>(apiKey ? 'loading' : 'openfreemap');
   const [selected, setSelected] = useState<Scooter | null>(null);
@@ -428,9 +461,9 @@ export default function ScooterMap({ scooters, onScooterSelect, userPosition = n
 
   return (
     <div className="map-canvas-wrap">
-      {(provider === 'loading' || provider === 'yandex') && apiKey && <YandexMap scooters={scooters} onSelect={onSelect} onFallback={yandexFallback} onReady={yandexReady} userPosition={userPosition} />}
-      {provider === 'openfreemap' && <OpenFreeMap scooters={scooters} onSelect={onSelect} onFallback={fallback} userPosition={userPosition} />}
-      {provider === 'osm' && <OSMMap scooters={scooters} onSelect={onSelect} userPosition={userPosition} />}
+      {(provider === 'loading' || provider === 'yandex') && apiKey && <YandexMap scooters={scooters} onSelect={onSelect} onFallback={yandexFallback} onReady={yandexReady} userPosition={userPosition} routePoints={routePoints} />}
+      {provider === 'openfreemap' && <OpenFreeMap scooters={scooters} onSelect={onSelect} onFallback={fallback} userPosition={userPosition} routePoints={routePoints} />}
+      {provider === 'osm' && <OSMMap scooters={scooters} onSelect={onSelect} userPosition={userPosition} routePoints={routePoints} />}
       {provider === 'loading' && <div className="map-loading">Yandex xaritasi yuklanmoqda…</div>}
       <div className="map-provider-badge">
         {provider === 'yandex' ? 'Yandex Maps' : provider === 'osm' ? 'OpenStreetMap' : provider === 'loading' ? 'Yandex xaritasi yuklanmoqda…' : 'OpenFreeMap · MapLibre'}

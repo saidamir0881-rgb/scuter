@@ -43,11 +43,12 @@ async function ready() {
     await pool.query(`CREATE TABLE IF NOT EXISTS users (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS scooters (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), scooter_code TEXT NOT NULL UNIQUE, model TEXT NOT NULL, battery INTEGER NOT NULL DEFAULT 100 CHECK (battery BETWEEN 0 AND 100), latitude DOUBLE PRECISION NOT NULL, longitude DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'available', qr_code TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS rentals (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id), scooter_id UUID NOT NULL REFERENCES scooters(id), status TEXT NOT NULL DEFAULT 'active', start_time TIMESTAMPTZ NOT NULL DEFAULT now(), end_time TIMESTAMPTZ, unlock_fee BIGINT NOT NULL, price_per_minute BIGINT NOT NULL, tariff TEXT NOT NULL DEFAULT 'minute', hourly_price BIGINT NOT NULL DEFAULT 45000, billed_minutes INTEGER NOT NULL DEFAULT 0, total_price BIGINT NOT NULL DEFAULT 0, ended_reason TEXT);
+      CREATE TABLE IF NOT EXISTS rentals (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id), scooter_id UUID NOT NULL REFERENCES scooters(id), status TEXT NOT NULL DEFAULT 'active', start_time TIMESTAMPTZ NOT NULL DEFAULT now(), end_time TIMESTAMPTZ, unlock_fee BIGINT NOT NULL, price_per_minute BIGINT NOT NULL, tariff TEXT NOT NULL DEFAULT 'minute', hourly_price BIGINT NOT NULL DEFAULT 45000, billed_minutes INTEGER NOT NULL DEFAULT 0, total_price BIGINT NOT NULL DEFAULT 0, ended_reason TEXT, route_points JSONB NOT NULL DEFAULT '[]'::jsonb);
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS tariff TEXT NOT NULL DEFAULT 'minute';
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS hourly_price BIGINT NOT NULL DEFAULT 45000;
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_at TIMESTAMPTZ;
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_ms BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE rentals ADD COLUMN IF NOT EXISTS route_points JSONB NOT NULL DEFAULT '[]'::jsonb;
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_scooter ON rentals(scooter_id) WHERE status = 'active';
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_user ON rentals(user_id) WHERE status = 'active';
       CREATE TABLE IF NOT EXISTS transactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id), rental_id UUID REFERENCES rentals(id), type TEXT NOT NULL, amount BIGINT NOT NULL, balance_after BIGINT NOT NULL CHECK (balance_after >= 0), idempotency_key TEXT NOT NULL UNIQUE, description TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -95,7 +96,7 @@ async function requireUser(req: express.Request,res: express.Response,admin=fals
   return user;
 }
 async function transaction<T>(work: (client: PoolClient)=>Promise<T>): Promise<T> { const client=await db().connect(); try { await client.query('BEGIN'); const out=await work(client); await client.query('COMMIT'); return out; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); } }
-type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; paused_at?:Date|null; paused_ms?:string|number; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string };
+type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; paused_at?:Date|null; paused_ms?:string|number; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string; route_points?:Array<{latitude:number;longitude:number}> };
 async function finishRental(client: PoolClient, rental: RentalRow, reason: string, requestedMinutes?: number) {
   const user=(await client.query('SELECT balance FROM users WHERE id=$1 FOR UPDATE',[rental.user_id])).rows[0];
   const activeStart=rental.start_time.getTime()+Number(rental.paused_ms||0);
@@ -105,7 +106,7 @@ async function finishRental(client: PoolClient, rental: RentalRow, reason: strin
     const duration=Math.min(60,elapsed);const total=Number(rental.total_price);const balance=Number(user.balance);
     await client.query("UPDATE rentals SET status='completed',end_time=now(),billed_minutes=$1,ended_reason=$2 WHERE id=$3 AND status='active'",[duration,reason,rental.id]);
     await client.query("UPDATE scooters SET status='available' WHERE id=$1 AND status='rented'",[rental.scooter_id]);
-    return {id:rental.id,status:'completed',scooter_code:rental.scooter_code,start_time:rental.start_time,end_time:new Date(),duration_minutes:duration,unlock_fee:Number(rental.unlock_fee),rental_price:total-Number(rental.unlock_fee),total_price:total,balance,ended_reason:reason,tariff:'hour'};
+    return {id:rental.id,status:'completed',scooter_code:rental.scooter_code,start_time:rental.start_time,end_time:new Date(),duration_minutes:duration,unlock_fee:Number(rental.unlock_fee),rental_price:total-Number(rental.unlock_fee),total_price:total,balance,ended_reason:reason,tariff:'hour',route_points:rental.route_points||[]};
   }
   const due=Math.max(0,elapsed-rental.billed_minutes); const rate=Number(rental.price_per_minute); let balance=Number(user.balance); let charged=0;
   const payable=affordableMinutes(balance,due,rate);
@@ -116,7 +117,7 @@ async function finishRental(client: PoolClient, rental: RentalRow, reason: strin
   const total=Number(rental.unlock_fee)+(Number(rental.billed_minutes)+charged)*rate;
   await client.query("UPDATE rentals SET status='completed',end_time=now(),billed_minutes=billed_minutes+$1,total_price=$2,ended_reason=$3 WHERE id=$4 AND status='active'",[charged,total,reason,rental.id]);
   await client.query("UPDATE scooters SET status='available' WHERE id=$1 AND status='rented'",[rental.scooter_id]);
-  return { id:rental.id,status:'completed',scooter_code:rental.scooter_code,start_time:rental.start_time,end_time:new Date(),duration_minutes:Number(rental.billed_minutes)+charged,unlock_fee:Number(rental.unlock_fee),rental_price:(Number(rental.billed_minutes)+charged)*rate,total_price:total,balance,ended_reason:reason };
+  return { id:rental.id,status:'completed',scooter_code:rental.scooter_code,start_time:rental.start_time,end_time:new Date(),duration_minutes:Number(rental.billed_minutes)+charged,unlock_fee:Number(rental.unlock_fee),rental_price:(Number(rental.billed_minutes)+charged)*rate,total_price:total,balance,ended_reason:reason,route_points:rental.route_points||[] };
 }
 async function reconcileRental(id: string) {
   return transaction(async client => {
@@ -143,7 +144,7 @@ app.get('/api/zones',(_req,res)=>res.json({data:zones}));
 app.get('/api/scooters',asyncRoute(async(_req,res)=>{await ready();const pricing=await getPricing();const rows=await db().query("SELECT id,scooter_code,model,battery,latitude,longitude,status,qr_code FROM scooters ORDER BY scooter_code");res.json({data:rows.rows,source:pricing.demo_mode?'demo':'fleet',mode:pricing.demo_mode?'demo':'live'});}));
 app.get('/api/scooters/:id',asyncRoute(async(req,res)=>{await ready();const r=await db().query('SELECT id,scooter_code,model,battery,latitude,longitude,status,qr_code FROM scooters WHERE id::text=$1 OR qr_code=$1 OR scooter_code=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:{message:'Samokat topilmadi.'}});res.json({data:r.rows[0]});}));
 app.post('/api/rentals/start',asyncRoute(async(req,res)=>{
-  await ready();const parsed=z.object({scooter_id:z.string().min(1),tariff:z.enum(['minute','hour']).default('minute')}).safeParse(req.body);
+  await ready();const point=z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).optional();const parsed=z.object({scooter_id:z.string().min(1),tariff:z.enum(['minute','hour']).default('minute'),start_position:point}).safeParse(req.body);
   if(!parsed.success)return res.status(400).json({error:{message:'Samokat va tarifni tanlang.'}});
   const user=await requireUser(req,res);if(!user)return;
   const out=await transaction(async client=>{
@@ -160,7 +161,8 @@ app.post('/api/rentals/start',asyncRoute(async(req,res)=>{
     const advance=tariff==='hour'?prices.hourly_price:0;const balance=Number(u.balance)-prices.unlock_fee-advance;
     await client.query('UPDATE users SET balance=$1 WHERE id=$2',[balance,u.id]);
     const total=prices.unlock_fee+advance;
-    const inserted=await client.query("INSERT INTO rentals(user_id,scooter_id,unlock_fee,price_per_minute,tariff,hourly_price,total_price) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",[u.id,s.id,prices.unlock_fee,prices.price_per_minute,tariff,prices.hourly_price,total]);
+    const firstPoint=parsed.data.start_position||{latitude:Number(s.latitude),longitude:Number(s.longitude)};
+    const inserted=await client.query("INSERT INTO rentals(user_id,scooter_id,unlock_fee,price_per_minute,tariff,hourly_price,total_price,route_points) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING *",[u.id,s.id,prices.unlock_fee,prices.price_per_minute,tariff,prices.hourly_price,total,JSON.stringify([firstPoint])]);
     const rental=inserted.rows[0];
     await client.query("INSERT INTO transactions(user_id,rental_id,type,amount,balance_after,idempotency_key,description) VALUES($1,$2,'unlock',$3,$4,$5,$6) ON CONFLICT(idempotency_key) DO NOTHING",[u.id,rental.id,-prices.unlock_fee,Number(u.balance)-prices.unlock_fee,`rental:${rental.id}:unlock`,`Samokatni ochish · ${s.scooter_code}`]);
     if(advance)await client.query("INSERT INTO transactions(user_id,rental_id,type,amount,balance_after,idempotency_key,description) VALUES($1,$2,'hourly_pass',$3,$4,$5,$6) ON CONFLICT(idempotency_key) DO NOTHING",[u.id,rental.id,-advance,balance,`rental:${rental.id}:hourly-pass`,`Soatlik tarif · ${s.scooter_code}`]);
@@ -197,6 +199,14 @@ app.post('/api/rentals/pause',asyncRoute(async(req,res)=>{
   });
   if(!rental)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});
   res.json({data:{...rental,balance:Number(rental.balance),total_price:Number(rental.total_price),unlock_fee:Number(rental.unlock_fee),price_per_minute:Number(rental.price_per_minute)}});
+}));
+app.post('/api/rentals/route',asyncRoute(async(req,res)=>{
+  await ready();const parsed=z.object({rental_id:z.string().uuid(),point:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)})}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:{message:'Joylashuv koordinatasi noto‘g‘ri.'}});
+  const user=await requireUser(req,res);if(!user)return;
+  const result=await db().query("UPDATE rentals SET route_points=CASE WHEN jsonb_array_length(route_points)>=250 THEN route_points ELSE route_points||$1::jsonb END WHERE id=$2 AND user_id=$3 AND status='active' RETURNING route_points",[JSON.stringify([parsed.data.point]),parsed.data.rental_id,user.id]);
+  if(!result.rowCount)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});
+  res.json({data:{route_points:result.rows[0].route_points}});
 }));
 app.get('/api/rentals/history',asyncRoute(async(req,res)=>{await ready();const user=await requireUser(req,res);if(!user)return;const rows=await db().query('SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.user_id=$1 ORDER BY r.start_time DESC LIMIT 100',[user.id]);res.json({data:rows.rows});}));
 app.post('/api/demo/topup',asyncRoute(async(req,res)=>{

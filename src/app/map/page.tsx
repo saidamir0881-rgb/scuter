@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { CreditCard, LocateFixed, LogOut, Pause, Play, RefreshCw } from 'lucide-react';
+import { Camera, CreditCard, LocateFixed, LogOut, Pause, Play, RefreshCw, ScanQrCode } from 'lucide-react';
 import { clearDemoAccount, DemoAccount, getDemoAccount } from '../../lib/demo-account';
 import { apiFetch, apiLogout, usesLocalDemo } from '../../lib/api';
 
@@ -19,6 +19,15 @@ type Scooter = {
   longitude: number;
   status: string;
 };
+type RoutePoint = { latitude: number; longitude: number };
+const PARKING_STATIONS = [
+  { id:'parking-center', name:'Markaziy turargoh', latitude:41.311, longitude:69.278, capacity:12 },
+  { id:'parking-north', name:'Shimoliy turargoh', latitude:41.348, longitude:69.278, capacity:10 },
+  { id:'parking-east', name:'Sharqiy turargoh', latitude:41.309, longitude:69.321, capacity:8 },
+  { id:'parking-south', name:'Janubiy turargoh', latitude:41.274, longitude:69.267, capacity:10 },
+  { id:'parking-west', name:'G‘arbiy turargoh', latitude:41.318, longitude:69.221, capacity:8 },
+  { id:'parking-southwest', name:'Yangi turargoh', latitude:41.282, longitude:69.226, capacity:8 },
+];
 
 const labels: Record<string, string> = {
   available: 'Mavjud',
@@ -91,6 +100,13 @@ export default function MapPage() {
   const [startingRental, setStartingRental] = useState(false);
   const [updatingPause, setUpdatingPause] = useState(false);
   const [showTariffPicker, setShowTariffPicker] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
+  const [scannerError, setScannerError] = useState('');
+  const [manualQr, setManualQr] = useState('');
+  const [trackingRoute, setTrackingRoute] = useState(false);
+  const lastRoutePoint = useRef<{point:RoutePoint;time:number}|null>(null);
+  const activeRentalRef = useRef<any>(null);
+  activeRentalRef.current = activeRental;
 
   const selectScooterOnMap = useCallback((scooter: Scooter | null) => {
     if (!scooter || scooter.status !== 'available') return;
@@ -113,6 +129,15 @@ export default function MapPage() {
     }
   }, []);
 
+  const handleQrValue = useCallback((value:string) => {
+    let code=value.trim();
+    try { const url=new URL(code); code=url.searchParams.get('scooter')||url.pathname.split('/').filter(Boolean).pop()||code; } catch { /* QR tarkibida oddiy samokat kodi bo‘lishi mumkin */ }
+    const scooter=scooters.find(item=>item.scooter_code.toLowerCase()===code.toLowerCase());
+    if(!scooter){setScannerError('Bu QR koddagi samokat ro‘yxatda topilmadi. Kodni tekshiring.');return;}
+    if(scooter.status!=='available'){setScannerError(`${scooter.scooter_code} hozir ijaraga mavjud emas.`);return;}
+    setSelectedId(scooter.id);setFilter('all');setTariff('minute');setShowScanner(false);setShowTariffPicker(true);setScannerError('');setManualQr('');
+  },[scooters]);
+
   useEffect(() => {
     const signedInAccount = getDemoAccount();
     if (!signedInAccount) {
@@ -130,12 +155,50 @@ export default function MapPage() {
     return () => { window.clearInterval(timer); window.clearInterval(poll); };
   }, [loadScooters, router]);
 
+  useEffect(() => {
+    const rentalId=activeRental?.id;
+    const pausedAt=activeRental?.paused_at;
+    if (!trackingRoute || !rentalId || pausedAt) return;
+    if (!navigator.geolocation) { setMessage('Bu qurilmada GPS orqali yo‘nalish yozib olinmaydi.'); setTrackingRoute(false); return; }
+    const points = Array.isArray(activeRentalRef.current?.route_points) ? activeRentalRef.current.route_points as RoutePoint[] : [];
+    if (points.length && !lastRoutePoint.current) lastRoutePoint.current = {point:points[points.length-1],time:Date.now()};
+    const watchId = navigator.geolocation.watchPosition(({coords}) => {
+      const point = {latitude:coords.latitude,longitude:coords.longitude};
+      const previous = lastRoutePoint.current;
+      if (previous && Date.now()-previous.time<15000 && distance(previous.point,{...point,id:'',scooter_code:'',model:'',battery:0,status:''})<20) return;
+      lastRoutePoint.current={point,time:Date.now()};
+      setPosition(point);
+      void apiFetch<{data:{route_points:RoutePoint[]}}>(`/rentals/route`,{method:'POST',body:JSON.stringify({rental_id:rentalId,point})})
+        .then(({data})=>setActiveRental((current:any)=>current?.id===rentalId?{...current,route_points:data.route_points}:current))
+        .catch(()=>{});
+    },()=>{setMessage('Safar yo‘lini yozish uchun brauzerda joylashuvga ruxsat bering.');setTrackingRoute(false);},{enableHighAccuracy:true,maximumAge:5000,timeout:12000});
+    return ()=>navigator.geolocation.clearWatch(watchId);
+  },[activeRental?.id,activeRental?.paused_at,trackingRoute]);
+
+  useEffect(() => {
+    if (!showScanner) return;
+    let stream:MediaStream|null=null;
+    let stopped=false;
+    let frame=0;
+    const video=document.querySelector<HTMLVideoElement>('#scooter-qr-video');
+    const Detector=(window as unknown as {BarcodeDetector?:new(options:{formats:string[]})=>{detect:(source:HTMLVideoElement)=>Promise<Array<{rawValue:string}>>}}).BarcodeDetector;
+    if(!navigator.mediaDevices?.getUserMedia){setScannerError('Bu brauzer kamerani qo‘llamaydi. Kodni pastda qo‘lda kiriting.');return;}
+    if(!Detector){setScannerError('QR skanerlash brauzerda mavjud emas. Kodni pastda qo‘lda kiriting.');return;}
+    const detector=new Detector({formats:['qr_code']});
+    void navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(async media=>{
+      stream=media;if(stopped){media.getTracks().forEach(track=>track.stop());return;}if(video){video.srcObject=media;await video.play();}
+      const scan=async()=>{if(stopped||!video||video.readyState<2)return;try{const found=await detector.detect(video);if(found[0]?.rawValue){handleQrValue(found[0].rawValue);setShowScanner(false);return;}}catch{/* kamera kadrini qayta urinib ko‘ramiz */}frame=window.requestAnimationFrame(()=>void scan());};
+      frame=window.requestAnimationFrame(()=>void scan());
+    }).catch(()=>setScannerError('Kameraga ruxsat berilmadi. QR matnini qo‘lda kiriting.'));
+    return()=>{stopped=true;window.cancelAnimationFrame(frame);stream?.getTracks().forEach(track=>track.stop());};
+  },[showScanner,scooters,handleQrValue]);
+
   async function refreshRental() {
     try {
       const result = await apiFetch<{data:any}>('/rentals/current');
-      if (!result.data) { setActiveRental(null); return; }
+      if (!result.data) { setActiveRental(null); setTrackingRoute(false); return; }
       if (result.data.status === 'active') setActiveRental(result.data);
-      else { setActiveRental(null); if (result.data.auto_ended && shownReceiptId.current !== result.data.id) { shownReceiptId.current = result.data.id; setReceipt(result.data); void loadScooters(); } }
+      else { setActiveRental(null); setTrackingRoute(false); if (result.data.auto_ended && shownReceiptId.current !== result.data.id) { shownReceiptId.current = result.data.id; setReceipt(result.data); void loadScooters(); } }
     } catch { /* transient refresh error */ }
   }
 
@@ -174,7 +237,8 @@ export default function MapPage() {
     if (!selectedId || startingRental) return;
     setStartingRental(true);
     try {
-      const result = await apiFetch<{data:any;message?:string}>('/rentals/start', {method:'POST',body:JSON.stringify({scooter_id:selectedId,tariff})});
+      const scooter=scooters.find(item=>item.id===selectedId);
+      const result = await apiFetch<{data:any;message?:string}>('/rentals/start', {method:'POST',body:JSON.stringify({scooter_id:selectedId,tariff,start_position:position|| (scooter?{latitude:scooter.latitude,longitude:scooter.longitude}:undefined)})});
       setActiveRental(result.data); setShowTariffPicker(false); setMessage(result.message || 'Ijara boshlandi.'); setReceipt(null); await loadScooters();
       const me = await apiFetch<{data:DemoAccount}>('/me'); setAccount(me.data); saveAccount(me.data);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Ijara boshlanmadi.'); }
@@ -184,6 +248,8 @@ export default function MapPage() {
   async function endRental() {
     if (!activeRental) return;
     try {
+      if(trackingRoute&&position)await apiFetch('/rentals/route',{method:'POST',body:JSON.stringify({rental_id:activeRental.id,point:position})}).catch(()=>{});
+      setTrackingRoute(false);
       const result = await apiFetch<{data:any}>('/rentals/end', {method:'POST',body:JSON.stringify({rental_id:activeRental.id})});
       shownReceiptId.current = result.data.id; setReceipt(result.data); setActiveRental(null); await loadScooters();
       const me = await apiFetch<{data:DemoAccount}>('/me'); setAccount(me.data); saveAccount(me.data);
@@ -211,6 +277,9 @@ export default function MapPage() {
   const activeRentalBalance = !activeRental ? 0 : activeRental.tariff === 'hour'
     ? Number(activeRental.balance)
     : Math.max(0, Number(activeRental.balance) - Math.max(0, activeRentalCost - Number(activeRental.total_price)));
+  const activeRoutePoints:RoutePoint[]=Array.isArray(activeRental?.route_points)?activeRental.route_points:Array.isArray(receipt?.route_points)?receipt.route_points:[];
+  const nearestParking=position?[...PARKING_STATIONS].sort((a,b)=>distance(position,{...a,id:'',scooter_code:'',model:'',battery:0,status:''})-distance(position,{...b,id:'',scooter_code:'',model:'',battery:0,status:''}))[0]:null;
+  const lowBalanceWarning=activeRental?.tariff==='minute'&&activeRentalBalance<Number(activeRental.price_per_minute)*2;
 
   return (
     <main className="app-shell">
@@ -229,12 +298,13 @@ export default function MapPage() {
         </div>
         <div className="app-map-layout">
           <aside className="app-scooter-panel">
-            <div className="app-panel-title"><div><strong>{activeRental ? 'Faol ijara' : 'Yaqin samokatlar'}</strong><span>{activeRental ? 'Boshqa samokatlar yashirildi' : position ? `${visibleScooters.length} ta eng yaqin samokat` : `${visibleScooters.filter((s)=>s.status==='available').length} ta mavjud`}</span></div><button type="button" onClick={() => void loadScooters()} aria-label="Yangilash"><RefreshCw size={17}/></button></div>
+            <div className="app-panel-title"><div><strong>{activeRental ? 'Faol ijara' : 'Yaqin samokatlar'}</strong><span>{activeRental ? 'Boshqa samokatlar yashirildi' : position ? `${visibleScooters.length} ta eng yaqin samokat` : `${visibleScooters.filter((s)=>s.status==='available').length} ta mavjud`}</span></div><div className="panel-actions">{!activeRental&&<button type="button" onClick={()=>{setScannerError('');setShowScanner(true);}} aria-label="QR kodni skanerlash"><ScanQrCode size={17}/></button>}<button type="button" onClick={() => void loadScooters()} aria-label="Yangilash"><RefreshCw size={17}/></button></div></div>
             {!activeRental && <><input className="map-search" placeholder="Samokat kodini qidirish" value={query} onChange={(event) => setQuery(event.target.value)}/>
             <select className="map-search" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Samokat holati">
               <option value="available">Mavjud samokatlar</option><option value="all">Barchasi</option><option value="rented">Ijarada</option><option value="offline">Aloqasiz</option>
             </select></>}
             {message && <p className="app-status-message">{message}</p>}
+            {nearestParking&&!activeRental&&<article className="nearby-parking"><span className="parking-dot"/><div><strong>Yaqin turargoh: {nearestParking.name}</strong><small>{formatDistance(distance(position!,{...nearestParking,id:'',scooter_code:'',model:'',battery:0,status:''}))} · {nearestParking.capacity} ta joy · demo joylashuv</small></div></article>}
             {visibleScooters.length ? visibleScooters.slice(0, 8).map((scooter) => (
               <article className={`app-scooter-row ${selectedId===scooter.id?'app-scooter-row-selected':''}`} key={scooter.id}>
                 <button type="button" className="app-scooter-icon" onClick={()=>selectScooterOnMap(scooter)} aria-label={`${scooter.scooter_code} tarifini tanlash`}>🛴</button><button type="button" className="app-scooter-info" onClick={()=>selectScooterOnMap(scooter)}><strong>{scooter.scooter_code}</strong><span>{scooter.model} · 🔋 {scooter.battery}%</span></button>
@@ -245,18 +315,19 @@ export default function MapPage() {
             {!activeRental && <Link className="app-pricing-link" href="/pricing">Tarif: {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m boshlash + {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m / daqiqa</Link>}
           </aside>
           <div className="app-map-box">
-            <ScooterMap scooters={visibleScooters} onScooterSelect={selectScooterOnMap} userPosition={position}/>
+            <ScooterMap scooters={visibleScooters} onScooterSelect={selectScooterOnMap} userPosition={position} routePoints={activeRoutePoints}/>
             <div className="app-zone-chip"><span><i className="ride-dot"/> Oq hudud</span><span><i className="no-ride-dot"/> Taqiqlangan</span><span><i className="parking-dot"/> Turargohlar</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
-              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.paused_at?'Pauzada':'Ijara davom etmoqda'} · {activeRental.tariff==='hour'?'Soatlik tarif':'Daqiqalik tarif'}</small></div></div><div className="rental-live-stats"><div><small>VAQT</small><strong>{formatDuration(activeRentalSeconds)}</strong></div><div><small>{activeRental.tariff==='hour'?'OLDINDAN TO‘LANGAN':'JORIY XARAJAT'}</small><strong>{activeRentalCost.toLocaleString('uz-UZ')} <small>so‘m</small></strong></div></div><div className="app-sheet-prices"><span>Qolgan balans</span><strong>{activeRentalBalance.toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. Pauza vaqti 60 daqiqaga kirmaydi.</p>}<div className="rental-actions"><button className="rental-pause-button" type="button" disabled={updatingPause} onClick={()=>void toggleRentalPause()}>{activeRental.paused_at?<><Play size={16}/> Davom ettirish</>:<><Pause size={16}/> Pauza qilish</>}</button><button className="rental-stop-button" type="button" onClick={()=>void endRental()}>To‘xtatish</button></div></>
+              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.paused_at?'Pauzada':'Ijara davom etmoqda'} · {activeRental.tariff==='hour'?'Soatlik tarif':'Daqiqalik tarif'}</small></div></div><div className="rental-live-stats"><div><small>VAQT</small><strong>{formatDuration(activeRentalSeconds)}</strong></div><div><small>{activeRental.tariff==='hour'?'OLDINDAN TO‘LANGAN':'JORIY XARAJAT'}</small><strong>{activeRentalCost.toLocaleString('uz-UZ')} <small>so‘m</small></strong></div></div><div className="app-sheet-prices"><span>Qolgan balans</span><strong>{activeRentalBalance.toLocaleString('uz-UZ')} so‘m</strong></div>{lowBalanceWarning&&<p className="balance-warning" role="status">Balans kam qoldi. Keyingi daqiqaga pul yetmasa, ijara avtomatik tugaydi.</p>}{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. Pauza vaqti 60 daqiqaga kirmaydi.</p>}<div className="route-tracking-row"><span>{trackingRoute?'Safar yo‘li yozilyapti':`${activeRoutePoints.length} ta joylashuv nuqtasi saqlandi`}</span><button type="button" onClick={()=>{lastRoutePoint.current=null;setTrackingRoute(value=>!value);}}>{trackingRoute?'Yozishni to‘xtatish':'Yo‘nalishni yozish'}</button></div><div className="rental-actions"><button className="rental-pause-button" type="button" disabled={updatingPause} onClick={()=>void toggleRentalPause()}>{activeRental.paused_at?<><Play size={16}/> Davom ettirish</>:<><Pause size={16}/> Pauza qilish</>}</button><button className="rental-stop-button" type="button" onClick={()=>void endRental()}>To‘xtatish</button></div></>
               : <>{visibleScooters.find((s)=>s.id===selectedId) ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code}</strong><small>🔋 {visibleScooters.find((s)=>s.id===selectedId)?.battery}% · Ijaraga tayyor</small></div></div><button className="app-scan-button" type="button" onClick={()=>setShowTariffPicker(true)}>Tarifni tanlash</button></> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Xaritadagi yoki ro‘yxatdagi samokatni bosing</small></div></div>}</>}
             </section>
           </div>
         </div>
       </section>
       {showTariffPicker && !activeRental && <div className="modal-backdrop tariff-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)setShowTariffPicker(false);}}><section className="receipt-card tariff-dialog" role="dialog" aria-modal="true" aria-labelledby="tariff-title"><button className="receipt-close" type="button" onClick={()=>setShowTariffPicker(false)} aria-label="Yopish">×</button><div className="eyebrow">SCOOTER RENT · IJARA</div><h2 id="tariff-title">{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code || 'Samokat'} tarifini tanlang</h2><p className="tariff-balance">Balansingiz <b>{Number(account.balance).toLocaleString('uz-UZ')} so‘m</b></p><div className="rental-tariff-options" role="group" aria-label="Ijara tarifini tanlang"><button type="button" className={`rental-tariff-option ${tariff==='minute'?'selected':''}`} onClick={()=>setTariff('minute')}><strong>Daqiqalik</strong><small>Ochish {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m + har daqiqa {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m</small><small>Boshlash uchun kamida {(pricing.unlock_fee+pricing.price_per_minute).toLocaleString('uz-UZ')} so‘m kerak</small></button><button type="button" className={`rental-tariff-option ${tariff==='hour'?'selected':''}`} onClick={()=>setTariff('hour')}><strong>Soatlik · 60 daqiqa</strong><small>Jami {(pricing.unlock_fee+pricing.hourly_price).toLocaleString('uz-UZ')} so‘m, oldindan to‘lanadi</small></button></div><p className="rental-tariff-hint">{tariff==='minute'?'Ochish haqi hozir yechiladi, so‘ng to‘liq daqiqalar hisoblanadi.':'60 daqiqalik ijara haqi boshlashda yechiladi.'}</p>{Number(account.balance)<(tariff==='minute'?pricing.unlock_fee+pricing.price_per_minute:pricing.unlock_fee+pricing.hourly_price)?<><p className="tariff-insufficient">Tanlangan tarifni boshlash uchun balans yetarli emas.</p><Link className="btn app-auth-submit" href="/wallet">Demo balansni to‘ldirish</Link></>:<button className="app-scan-button" type="button" disabled={startingRental || !visibleScooters.find((s)=>s.id===selectedId && s.status==='available')} onClick={()=>void startRental()}>{startingRental?'Samokat yoqilmoqda…':'Yoqishni boshlash'}</button>}</section></div>}
-      {receipt && <div className="modal-backdrop" role="presentation"><section className="receipt-card" role="dialog" aria-modal="true"><button className="receipt-close" onClick={()=>setReceipt(null)} aria-label="Yopish">×</button><div className="eyebrow">SCOOTER RENT · DEMO</div><h2>Ijara yakunlandi</h2><p>Samokat: <b>{receipt.scooter_code}</b></p><p>Boshlanish: <b>{new Date(receipt.start_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Tugash: <b>{new Date(receipt.end_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Davomiyligi: <b>{receipt.duration_minutes} daqiqa</b></p><p>Boshlang‘ich to‘lov: <b>{Number(receipt.unlock_fee).toLocaleString('uz-UZ')} so‘m</b></p><p>Ijara narxi: <b>{Number(receipt.rental_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Jami: <b>{Number(receipt.total_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Qolgan balans: <b>{Number(receipt.balance).toLocaleString('uz-UZ')} so‘m</b></p><strong>Rahmat, bizni tanlaganingiz uchun!</strong><Link className="btn app-auth-submit" href="/map" onClick={()=>setReceipt(null)}>Bosh sahifaga qaytish</Link></section></div>}
+      {showScanner&&<div className="modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowScanner(false);}}><section className="receipt-card qr-scan-dialog" role="dialog" aria-modal="true" aria-labelledby="scan-title"><button className="receipt-close" type="button" onClick={()=>setShowScanner(false)} aria-label="Yopish">×</button><div className="eyebrow"><Camera size={15}/> QR SKANER</div><h2 id="scan-title">Samokat QR kodini skanerlang</h2><video id="scooter-qr-video" muted playsInline/><p className="rental-tariff-hint">Kamera ishlamasa, samokat kodini qo‘lda yozing.</p>{scannerError&&<p className="balance-warning" role="status">{scannerError}</p>}<form onSubmit={event=>{event.preventDefault();handleQrValue(manualQr);}} className="qr-manual-form"><input aria-label="Samokat kodi" placeholder="Masalan, SC-001" value={manualQr} onChange={event=>setManualQr(event.target.value)}/><button className="btn" type="submit">Kodni topish</button></form></section></div>}
+      {receipt && <div className="modal-backdrop" role="presentation"><section className="receipt-card" role="dialog" aria-modal="true"><button className="receipt-close" onClick={()=>setReceipt(null)} aria-label="Yopish">×</button><div className="eyebrow">SCOOTER RENT · SAFAR CHEKI</div><h2>Ijara yakunlandi</h2><p>Samokat: <b>{receipt.scooter_code}</b></p><p>Boshlanish: <b>{new Date(receipt.start_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Tugash: <b>{new Date(receipt.end_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Davomiyligi: <b>{receipt.duration_minutes} daqiqa</b></p><p>Boshlang‘ich to‘lov: <b>{Number(receipt.unlock_fee).toLocaleString('uz-UZ')} so‘m</b></p><p>Ijara narxi: <b>{Number(receipt.rental_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Jami: <b>{Number(receipt.total_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Qolgan balans: <b>{Number(receipt.balance).toLocaleString('uz-UZ')} so‘m</b></p>{activeRoutePoints.length>1&&<svg className="receipt-route-map" viewBox="0 0 300 130" role="img" aria-label="Safar yo‘nalishi xaritasi"><polyline points={routeSvgPoints(activeRoutePoints)} fill="none" stroke="#7c3aed" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="20" cy="110" r="6" fill="#65a30d"/><circle cx="280" cy="20" r="6" fill="#dc2626"/></svg>}<strong>Rahmat, bizni tanlaganingiz uchun!</strong><Link className="btn app-auth-submit" href="/map" onClick={()=>setReceipt(null)}>Bosh sahifaga qaytish</Link></section></div>}
     </main>
   );
 }
@@ -271,6 +342,8 @@ function distance(from: { latitude: number; longitude: number }, to: Scooter) {
 function formatDistance(meters: number) {
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }
+
+function routeSvgPoints(points:RoutePoint[]){const lats=points.map(point=>point.latitude),lons=points.map(point=>point.longitude);const minLat=Math.min(...lats),maxLat=Math.max(...lats),minLon=Math.min(...lons),maxLon=Math.max(...lons);return points.map(point=>`${20+(maxLon===minLon?0.5:(point.longitude-minLon)/(maxLon-minLon))*260},${110-(maxLat===minLat?0.5:(point.latitude-minLat)/(maxLat-minLat))*90}`).join(' ');}
 
 function saveAccount(account: DemoAccount) {
   if (typeof window !== 'undefined') window.localStorage.setItem('scooter-demo-account', JSON.stringify(account));

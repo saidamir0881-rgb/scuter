@@ -6,5 +6,6 @@ declare module 'react-leaflet' {
   export const Marker: ComponentType<any>;
   export const Popup: ComponentType<any>;
   export const Polygon: ComponentType<any>;
+  export const Polyline: ComponentType<any>;
   export function useMap(): LeafletMap;
 }
