@@ -18,9 +18,8 @@ const scooters: Scooter[] = [];
 const pricing = { unlock_fee: 1900, price_per_minute: 1000, minimum_wallet_balance: 5000, free_minutes: 0 };
 const rentals = new Map<string, { id: string; scooter_id: string; status: string; start_time: string }>();
 const zones = [
-  { id: 'ride-area', name: 'Yurish mumkin bo‘lgan hudud', description: 'Foydalanuvchi yuborgan xarita rasmi asosida taxminiy sozlama', type: 'RIDE_AREA', speed_limit: null, is_active: true, center: [69.267, 41.31], radius_meters: 3800 },
-  { id: 'outside-ride-area', name: 'Qizil zona — yurish taqiqlanadi', description: 'Ruxsat etilgan doiradan tashqaridagi hudud', type: 'NO_RIDE', speed_limit: 0, is_active: true, center: [69.267, 41.31], radius_meters: 3800 },
-  { id: 'outer-boundary', name: 'Hudud chegarasi', description: 'Kengaytirilgan tashqi chegara', type: 'BOUNDARY', speed_limit: null, is_active: true, center: [69.267, 41.31], radius_meters: 6000 },
+  { id: 'ride-area', name: 'Yurish mumkin bo‘lgan doira', description: 'Yagona oq hudud ichida yurish mumkin', type: 'RIDE_AREA', speed_limit: null, is_active: true, center: [69.267, 41.31], radius_meters: 6000 },
+  { id: 'outside-ride-area', name: 'Doiradan tashqari — yurish taqiqlanadi', description: 'Doiradan tashqaridagi qizil hudud', type: 'NO_RIDE', speed_limit: 0, is_active: true, center: [69.267, 41.31], radius_meters: 6000 },
 ];
 
 const docs = {
