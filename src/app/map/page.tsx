@@ -146,12 +146,12 @@ export default function MapPage() {
                 <span className="app-distance">{position ? formatDistance(distance(position, scooter)) : labels[scooter.status] || scooter.status}</span>
               </article>
             )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Qidiruv yoki holat filtrini o‘zgartirib ko‘ring.</p></div>}
-            <div className="app-zone-legend"><span><i className="ride-dot"/> Yashil — yurish mumkin</span><span><i className="no-ride-dot"/> Qizil — yurish mumkin emas</span></div>
+            <div className="app-zone-legend"><span><i className="ride-dot"/> Oq hudud — yurish mumkin</span><span><i className="no-ride-dot"/> Qizil — yurish mumkin emas</span></div>
             <Link className="app-pricing-link" href="/pricing">Tarif: 1 900 so‘m boshlash + 1 000 so‘m / daqiqa</Link>
           </aside>
           <div className="app-map-box">
             <ScooterMap scooters={visibleScooters}/>
-            <div className="app-zone-chip"><span><i className="ride-dot"/> Yurish mumkin</span><span><i className="no-ride-dot"/> Taqiqlangan</span></div>
+            <div className="app-zone-chip"><span><i className="ride-dot"/> Oq hudud</span><span><i className="no-ride-dot"/> Taqiqlangan</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
               {visibleScooters[0] ? <div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters[0].scooter_code}</strong><small>🔋 {visibleScooters[0].battery}% · {position ? formatDistance(distance(position, visibleScooters[0])) : 'Yaqiningizda'}</small></div></div> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Boshqa samokat qidirib ko‘ring</small></div></div>}
