@@ -14,6 +14,17 @@ type Scooter = {
   status: string;
 };
 
+type ParkingStation = { id: string; name: string; latitude: number; longitude: number; capacity: number };
+
+const PARKING_STATIONS: ParkingStation[] = [
+  { id: 'parking-center', name: 'Markaziy turargoh', latitude: 41.311, longitude: 69.278, capacity: 12 },
+  { id: 'parking-north', name: 'Shimoliy turargoh', latitude: 41.348, longitude: 69.278, capacity: 10 },
+  { id: 'parking-east', name: 'Sharqiy turargoh', latitude: 41.309, longitude: 69.321, capacity: 8 },
+  { id: 'parking-south', name: 'Janubiy turargoh', latitude: 41.274, longitude: 69.267, capacity: 10 },
+  { id: 'parking-west', name: 'G‘arbiy turargoh', latitude: 41.318, longitude: 69.221, capacity: 8 },
+  { id: 'parking-southwest', name: 'Yangi turargoh', latitude: 41.282, longitude: 69.226, capacity: 8 },
+];
+
 type YandexMapInstance = {
   addChild: (child: unknown) => void;
   removeChild: (child: unknown) => void;
@@ -152,6 +163,11 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
           </Popup>
         </Marker>
       ))}
+      {PARKING_STATIONS.map((station) => (
+        <Marker key={station.id} position={[station.latitude, station.longitude]} icon={stationIcon()}>
+          <Popup><b>{station.name}</b><br />{station.capacity} ta samokat uchun joy</Popup>
+        </Marker>
+      ))}
     </MapContainer>
   );
 }
@@ -160,6 +176,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<YandexMapInstance | null>(null);
   const markersRef = useRef<unknown[]>([]);
+  const stationMarkersRef = useRef<unknown[]>([]);
   const zoomRef = useRef(11.6);
   const scootersRef = useRef(scooters);
   const selectRef = useRef(onSelect);
@@ -186,6 +203,15 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
     });
   }, []);
 
+  const syncStations = useCallback((api: YandexApi, map: YandexMapInstance) => {
+    stationMarkersRef.current.forEach((marker) => map.removeChild(marker));
+    stationMarkersRef.current = PARKING_STATIONS.map((station) => {
+      const element = createStationElement(station);
+      return new api.YMapMarker({ coordinates: [station.longitude, station.latitude] }, element);
+    });
+    stationMarkersRef.current.forEach((marker) => map.addChild(marker));
+  }, []);
+
   useEffect(() => {
     let active = true;
     let map: YandexMapInstance | null = null;
@@ -200,6 +226,7 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
         addYandexZones(api, map);
         mapRef.current = map;
         syncMarkers(api, map);
+        syncStations(api, map);
         window.clearTimeout(timeout);
         onReady();
       })
@@ -213,11 +240,13 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
       if (map) {
         markersRef.current.forEach((marker) => map!.removeChild(marker));
         markersRef.current = [];
+        stationMarkersRef.current.forEach((marker) => map!.removeChild(marker));
+        stationMarkersRef.current = [];
         map.destroy();
       }
       mapRef.current = null;
     };
-  }, [onFallback, onReady, syncMarkers]);
+  }, [onFallback, onReady, syncMarkers, syncStations]);
 
   useEffect(() => {
     const api = window.ymaps3;
@@ -257,6 +286,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
   const markersRef = useRef<import('maplibre-gl').Marker[]>([]);
+  const stationMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const scootersRef = useRef(scooters);
   const selectRef = useRef(onSelect);
   scootersRef.current = scooters;
@@ -289,6 +319,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
         map.addLayer({ id: 'scooter-zones-fill', type: 'fill', source: 'scooter-zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
         map.addLayer({ id: 'scooter-zones-line', type: 'line', source: 'scooter-zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
         syncMarkers(Marker, map, markersRef.current, scootersRef.current, (scooter) => selectRef.current(scooter));
+        syncStationMarkers(Marker, map, stationMarkersRef.current);
       });
       mapRef.current = map;
     }).catch(() => { if (active) onFallback(); });
@@ -298,6 +329,8 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
       window.clearTimeout(timeout);
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
+      stationMarkersRef.current.forEach((marker) => marker.remove());
+      stationMarkersRef.current = [];
       map?.remove();
       mapRef.current = null;
     };
@@ -311,6 +344,32 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
   }, [scooters, onSelect]);
 
   return <div ref={host} className="openfreemap-canvas" />;
+}
+
+function createStationElement(station: ParkingStation) {
+  const element = document.createElement('div');
+  element.className = 'parking-station-marker';
+  element.textContent = 'P';
+  element.title = `${station.name} · ${station.capacity} ta joy`;
+  element.setAttribute('aria-label', `${station.name}, ${station.capacity} ta samokat uchun joy`);
+  return element;
+}
+
+function stationIcon() {
+  return L.divIcon({ className: '', html: '<div class="parking-station-marker">P</div>', iconSize: [36, 36], iconAnchor: [18, 18] });
+}
+
+function syncStationMarkers(
+  Marker: typeof import('maplibre-gl').Marker,
+  map: import('maplibre-gl').Map,
+  refs: import('maplibre-gl').Marker[],
+) {
+  refs.forEach((marker) => marker.remove());
+  refs.splice(0);
+  PARKING_STATIONS.forEach((station) => {
+    const element = createStationElement(station);
+    refs.push(new Marker({ element, anchor: 'center' }).setLngLat([station.longitude, station.latitude]).addTo(map));
+  });
 }
 
 function syncMarkers(
