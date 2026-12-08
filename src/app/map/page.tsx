@@ -39,6 +39,12 @@ const DEMO_SCOOTERS: Scooter[] = [
   { id: 'demo-722', scooter_code: 'DEMO-722', model: 'YOTO S4 · demo', battery: 59, latitude: 41.286, longitude: 69.266, status: 'available' },
   { id: 'demo-835', scooter_code: 'DEMO-835', model: 'YOTO S4 · demo', battery: 97, latitude: 41.310, longitude: 69.310, status: 'available' },
   { id: 'demo-946', scooter_code: 'DEMO-946', model: 'YOTO S4 · demo', battery: 68, latitude: 41.283, longitude: 69.250, status: 'available' },
+  { id: 'demo-1001', scooter_code: 'DEMO-1001', model: 'YOTO S4 · demo', battery: 86, latitude: 41.339, longitude: 69.267, status: 'available' },
+  { id: 'demo-1002', scooter_code: 'DEMO-1002', model: 'YOTO S4 · demo', battery: 72, latitude: 41.281, longitude: 69.267, status: 'available' },
+  { id: 'demo-1003', scooter_code: 'DEMO-1003', model: 'YOTO S4 · demo', battery: 95, latitude: 41.310, longitude: 69.309, status: 'available' },
+  { id: 'demo-1004', scooter_code: 'DEMO-1004', model: 'YOTO S4 · demo', battery: 64, latitude: 41.310, longitude: 69.225, status: 'available' },
+  { id: 'demo-1005', scooter_code: 'DEMO-1005', model: 'YOTO S4 · demo', battery: 81, latitude: 41.334, longitude: 69.296, status: 'available' },
+  { id: 'demo-1006', scooter_code: 'DEMO-1006', model: 'YOTO S4 · demo', battery: 57, latitude: 41.286, longitude: 69.239, status: 'available' },
 ];
 
 export default function MapPage() {

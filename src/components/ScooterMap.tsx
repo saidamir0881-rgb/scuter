@@ -64,7 +64,9 @@ function circleRing(center: [number, number], radiusMeters: number, reverse = fa
 const allowedRing = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS);
 const forbiddenHole = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS, true);
 const outerBoundaryRing = circleRing(RIDE_CENTER, OUTER_BOUNDARY_RADIUS_METERS);
-const noRidePolygon = [ZONE_BOUNDS, forbiddenHole];
+const outerBoundaryHole = circleRing(RIDE_CENTER, OUTER_BOUNDARY_RADIUS_METERS, true);
+const noRidePolygon = [ZONE_BOUNDS, outerBoundaryHole];
+const serviceAreaPolygon = [outerBoundaryRing, forbiddenHole];
 
 function addYandexZones(api: YandexApi, map: YandexMapInstance) {
   map.addChild(new api.YMapFeature({
@@ -72,12 +74,16 @@ function addYandexZones(api: YandexApi, map: YandexMapInstance) {
     style: { fill: 'rgba(220, 38, 38, 0.3)', stroke: [{ color: '#dc2626', width: 2 }], zIndex: 1850 },
   }));
   map.addChild(new api.YMapFeature({
+    geometry: { type: 'Polygon', coordinates: serviceAreaPolygon },
+    style: { fill: 'rgba(255, 255, 255, 0.82)', zIndex: 1851 },
+  }));
+  map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: [allowedRing] },
-    style: { fill: 'rgba(65, 145, 27, 0.16)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1851 },
+    style: { fill: 'rgba(65, 145, 27, 0.16)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1852 },
   }));
   map.addChild(new api.YMapFeature({
     geometry: { type: 'Polygon', coordinates: [outerBoundaryRing] },
-    style: { fill: 'rgba(190, 66, 245, 0.01)', stroke: [{ color: '#bd42f5', width: 3 }], zIndex: 1852 },
+    style: { fill: 'rgba(190, 66, 245, 0)', stroke: [{ color: '#bd42f5', width: 3 }], zIndex: 1853 },
   }));
 }
 
@@ -129,6 +135,7 @@ function LocateControl() {
 function OSMMap({ scooters }: { scooters: Scooter[] }) {
   const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+  const outerBoundaryHoleRing = outerBoundaryHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   const outerBoundaryPositions = outerBoundaryRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   return (
@@ -138,7 +145,8 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <LocateControl />
-      <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.3, weight: 2 }} />
+      <Polygon positions={[outerRing, outerBoundaryHoleRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.3, weight: 2 }} />
+      <Polygon positions={[outerBoundaryPositions, holeRing]} pathOptions={{ stroke: false, fillColor: '#fff', fillOpacity: 0.82 }} />
       <Polygon positions={allowedPositions} pathOptions={{ color: '#4b9b24', fillColor: '#4b9b24', fillOpacity: 0.16, weight: 3 }} />
       <Polygon positions={outerBoundaryPositions} pathOptions={{ color: '#bd42f5', fillOpacity: 0, weight: 3 }} />
       {scooters.map((scooter) => (
@@ -288,13 +296,14 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
         const zones = {
           type: 'FeatureCollection',
           features: [
-            { type: 'Feature', properties: { color: '#dc2626' }, geometry: { type: 'Polygon', coordinates: noRidePolygon } },
-            { type: 'Feature', properties: { color: '#4b9b24' }, geometry: { type: 'Polygon', coordinates: [allowedRing] } },
+            { type: 'Feature', properties: { color: '#dc2626', opacity: 0.3 }, geometry: { type: 'Polygon', coordinates: noRidePolygon } },
+            { type: 'Feature', properties: { color: '#ffffff', opacity: 0.82 }, geometry: { type: 'Polygon', coordinates: serviceAreaPolygon } },
+            { type: 'Feature', properties: { color: '#4b9b24', opacity: 0.16 }, geometry: { type: 'Polygon', coordinates: [allowedRing] } },
             { type: 'Feature', properties: { color: '#bd42f5' }, geometry: { type: 'LineString', coordinates: outerBoundaryRing } },
           ],
         } as const;
         map.addSource('scooter-zones', { type: 'geojson', data: zones as never });
-        map.addLayer({ id: 'scooter-zones-fill', type: 'fill', source: 'scooter-zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.18 } });
+        map.addLayer({ id: 'scooter-zones-fill', type: 'fill', source: 'scooter-zones', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'] } });
         map.addLayer({ id: 'scooter-zones-line', type: 'line', source: 'scooter-zones', paint: { 'line-color': ['get', 'color'], 'line-width': 2 } });
         syncMarkers(Marker, map, markersRef.current, scootersRef.current, (scooter) => selectRef.current(scooter));
       });
