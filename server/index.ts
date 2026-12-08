@@ -18,7 +18,7 @@ app.use(cors({ origin: apiOrigin }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 
-const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'disable' ? false : undefined, max: Number(process.env.DB_POOL_SIZE || 5) }) : null;
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'disable' ? false : undefined, max: Number(process.env.DB_POOL_SIZE || (process.env.VERCEL ? 1 : 5)) }) : null;
 const scrypt = promisify(scryptCallback);
 const demoCenter = { latitude: 41.31, longitude: 69.267 };
 let dbReady: Promise<void> | null = null;
@@ -214,7 +214,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 export const server=createServer(app);
 export const io=new Server(server,{cors:{origin:apiOrigin}});
 io.on('connection',socket=>socket.emit('scooter:status',{message:'Demo samokatlar jonli holati'}));
-if(process.env.NODE_ENV!=='test') {
+if(process.env.NODE_ENV!=='test' && !process.env.VERCEL) {
   if(pool)void ready().then(()=>console.log('Ma’lumotlar bazasi tayyor.')).catch(error=>console.error('Ma’lumotlar bazasini ulab bo‘lmadi:',error));
   server.listen(Number(process.env.PORT)||5000,()=>console.log('API http://localhost:5000/api | Swagger /api-docs'));
   setInterval(async()=>{if(!pool)return;try{await ready();const active=await db().query("SELECT id FROM rentals WHERE status='active'");for(const row of active.rows)await reconcileRental(row.id);}catch(e){console.error('Ijara hisoblash xatosi',e);}},1000).unref();

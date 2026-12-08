@@ -25,11 +25,11 @@ Frontend `http://localhost:3000`, API `http://localhost:5000/api`, Swagger `http
 
 `ADMIN_EMAIL` va kuchli `ADMIN_PASSWORD` ni backend ishga tushishidan oldin o‘rnating. Shu email allaqachon bazada bo‘lsa, u admin roliga ko‘tariladi. Administrator `/login` orqali shu ma’lumotlar bilan kiradi va `/admin` sahifasidan tarif, demo rejimi, samokatlar, QR kodlar, foydalanuvchi balanslari va ijara tarixini boshqaradi.
 
-## Vercel va backend deploy
+## Supabase va Vercel deploy
 
-Vercel Next.js frontendni joylaydi. Express API alohida Node.js xostingiga (masalan, Railway/Render kabi doimiy server xostiga) joylanishi kerak; o‘sha xost uchun build komandasi `npm run api:build`, start komandasi `npm run api:start`. Frontend va backendga bir xil PostgreSQL `DATABASE_URL` bering. Backend env: `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FRONTEND_URL` (Vercel domeni), `PUBLIC_APP_URL` (Vercel domeni), `PORT`.
+API Express backend Vercel serverless function ichida ishlaydi; alohida API server hosti shart emas. Supabase’da `scooter-rent` loyihasini yarating va Supabase **Database → Connect** bo‘limidan server uchun pooled PostgreSQL connection string oling. Vercel loyihasining Production va Preview muhitlariga `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FRONTEND_URL` va `PUBLIC_APP_URL` environment qiymatlarini qo‘shing. `FRONTEND_URL` va `PUBLIC_APP_URL` qiymatlari Vercel domeni bo‘lsin; `DATABASE_URL` server-only secret bo‘lib qolishi kerak. `NEXT_PUBLIC_API_URL` ni qo‘shmang: productionda brauzer API’ni shu domendagi `/api` orqali chaqiradi.
 
-Vercel env: `API_SERVER_URL` (backendning ommaviy URL manzili, `/api` qo‘shmasdan), `NEXT_PUBLIC_API_URL=/api`, va kerak bo‘lsa `NEXT_PUBLIC_YANDEX_MAPS_API_KEY`. `API_SERVER_URL` rewrite orqali Vercel `/api/*` so‘rovlarini Express backendga uzatadi. Env qiymatlarini qo‘shgandan so‘ng ikkala xizmatni qayta deploy qiling.
+Deploydan so‘ng `/api/health` `database: connected` qaytaradi. Birinchi API so‘rovida schema yaratiladi, admin hisob sozlanadi va demo rejimi yoqilgan bo‘lsa, 48 ta demo samokat kiritiladi. Production sozlamalarini o‘zgartirgach Vercel deploymentni qayta ishga tushiring.
 
 `DATABASE_URL` va admin paroli bo‘lmasa, API balans yoki ijara ma’lumotlarini xotirada vaqtincha saqlamaydi; u aniq 503 xatosi qaytaradi.
 
