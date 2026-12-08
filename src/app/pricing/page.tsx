@@ -1,2 +1,24 @@
 import Link from 'next/link';
-export default function Pricing(){return <main className="shell"><header className="topbar"><Link className="brand" href="/">SCOOTER RENT</Link><nav className="nav"><Link href="/map">Xarita</Link></nav></header><section className="page-title"><div className="eyebrow">TARIFLAR</div><h1>Oddiy va shaffof</h1><p className="section-lede">To‘lov demo konfiguratsiya asosida ko‘rsatilgan. Haqiqiy to‘lov integratsiyasi yo‘q.</p></section><section className="steps"><article className="step"><span className="eyebrow">BIR MARTALIK</span><h2>2 000 so‘m</h2><p>Safarni boshlash uchun.</p></article><article className="step"><span className="eyebrow">DAQIQA BO‘YICHA</span><h2>500 so‘m</h2><p>Har bir ijara daqiqasi uchun.</p></article><article className="step"><span className="eyebrow">SOATLIK</span><h2>18 000 so‘m</h2><p>Soatlik ko‘rsatkich. Demo tarif.</p></article></section><div className="notice">Bu sahifadagi tariflar dastlabki demo qiymatlardir. Xizmatdan foydalanish yoki haqiqiy pul yechish mavjud emas.</div><Link className="btn" href="/map">Xaritani ochish</Link><footer className="footer">SCOOTER RENT · Demo platforma</footer></main>}
+import { ArrowLeft } from 'lucide-react';
+
+export default function Pricing() {
+  return (
+    <main className="app-shell">
+      <header className="app-topbar">
+        <Link className="app-brand" href="/map"><span className="app-brand-mark">S</span> SCOOTER</Link>
+        <Link className="app-text-link" href="/map"><ArrowLeft size={16}/> Xarita</Link>
+      </header>
+      <section className="pricing-shell">
+        <div className="eyebrow">ANIQ VA SHAFFOF TARIF</div>
+        <h1>Safar uchun to‘lov</h1>
+        <p>Samokatni ochish narxi va safar davomiyligi bo‘yicha hisoblanadi.</p>
+        <div className="pricing-cards">
+          <article><span>SAFARNI BOSHLASH</span><strong>1 900 <small>so‘m</small></strong><p>Samokat qulfini ochish uchun bir martalik to‘lov.</p></article>
+          <article><span>HAR BIR DAQIQA</span><strong>1 000 <small>so‘m</small></strong><p>Safar davomida har bir daqiqa uchun.</p></article>
+        </div>
+        <div className="pricing-example"><span>10 daqiqalik safar</span><strong>11 900 so‘m</strong><small>1 900 so‘m boshlash + 10 × 1 000 so‘m</small></div>
+        <Link className="btn btn-dark" href="/map">Eng yaqin samokatlarni ko‘rish</Link>
+      </section>
+    </main>
+  );
+}

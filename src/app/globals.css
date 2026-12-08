@@ -13,3 +13,72 @@
 .home-map-section .section-head{align-items:center}.home-map-section .section-head h2{margin-bottom:6px}.home-map-box{height:430px;border:1px solid var(--line);border-radius:22px;overflow:hidden;background:#e9eee4}@media(max-width:800px){.home-map-box{height:360px}.home-map-section .section-head .btn{margin:12px 0 18px}}
 .step input{width:100%;padding:14px;border:1px solid var(--line);border-radius:11px;margin:8px 0 16px}.step label{display:block;font-size:14px;margin-top:16px}
 .yandex-map-canvas{position:absolute;inset:0;background:#edf1e8}.yandex-scooter-marker{position:relative;width:40px;height:40px;border:3px solid white;border-radius:50% 50% 50% 10px;background:var(--marker-color);box-shadow:0 4px 14px #17210e55;font-size:19px;line-height:1;cursor:pointer;transform:translateY(-8px) rotate(-45deg);transition:transform .16s,box-shadow .16s}.yandex-scooter-marker:hover,.yandex-scooter-marker:focus-visible{z-index:2;box-shadow:0 7px 20px #17210e77;transform:translateY(-11px) rotate(-45deg) scale(1.1);outline:3px solid #b8f34b;outline-offset:2px}.yandex-map-controls{position:absolute;z-index:450;top:14px;right:14px;display:grid;gap:7px}.yandex-map-controls button{width:42px;height:42px;border:1px solid #e8ebe3;border-radius:13px;background:#fff;color:#273020;box-shadow:0 3px 12px #17210e22;font-size:22px;font-weight:700;cursor:pointer}.yandex-map-controls button:hover{background:#f2f7e9}.yandex-map-controls button:last-child{font-size:25px}
+/* App-first scooter experience */
+.app-shell{min-height:100vh;background:#f7f8f7;display:flex;flex-direction:column}
+.app-topbar{height:68px;flex:none;padding:0 max(24px,calc((100vw - 1380px)/2));display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e9ece8;background:#fff}
+.app-brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:17px;letter-spacing:.4px}
+.app-brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:#8b4df5;color:#fff;font-weight:900}
+.app-account{display:flex;gap:16px;align-items:center;font-size:14px}
+.app-account button{width:38px;height:38px;border:0;border-radius:50%;background:#f2f1f4;display:grid;place-items:center;cursor:pointer}
+.app-content{width:min(1380px,100%);padding:18px 24px 28px;margin:0 auto;display:flex;flex-direction:column;flex:1;min-height:0}
+.app-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.app-heading h1{font-size:28px;letter-spacing:-1.2px;margin:6px 0 0}
+.app-location-button,.app-panel-title>button{display:flex;align-items:center;gap:8px;border:1px solid #e5e7e4;border-radius:12px;background:#fff;padding:11px 14px;font-weight:700;cursor:pointer}
+.app-map-layout{display:grid;grid-template-columns:340px 1fr;gap:16px;flex:1;min-height:580px}
+.app-scooter-panel{padding:18px;border-radius:22px;border:1px solid #e7eae5;background:#fff;overflow:auto}
+.app-panel-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.app-panel-title div{display:flex;flex-direction:column;gap:4px}.app-panel-title strong{font-size:16px}.app-panel-title span{color:#81867e;font-size:12px}
+.app-panel-title>button{width:38px;height:38px;padding:0;justify-content:center}
+.app-status-message{font-size:12px;line-height:1.55;color:#676d63;background:#f6f5f8;padding:12px;border-radius:12px}
+.app-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;padding:35px 12px;color:#555}
+.app-empty>span{font-size:36px}.app-empty strong{font-size:16px}.app-empty p{font-size:12px;line-height:1.6;color:#81867e;margin:0}
+.app-scooter-row{padding:13px 0;border-top:1px solid #eff0ed;display:flex;align-items:center;gap:10px}
+.app-scooter-icon{width:38px;height:38px;background:#f3edff;border-radius:12px;display:grid;place-items:center;font-size:20px}
+.app-scooter-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.app-scooter-info strong{font-size:13px}.app-scooter-info span,.app-distance{font-size:11px;color:#777d73}
+.app-zone-legend{display:grid;gap:8px;border-top:1px solid #eff0ed;margin-top:14px;padding-top:14px;font-size:11px;color:#71766d}
+.app-zone-legend span{display:flex;align-items:center;gap:8px}.app-zone-legend i{width:9px;height:9px;border-radius:50%}.ride-dot{background:#4b9b24}.no-ride-dot{background:#dc2626}
+.app-pricing-link{display:block;margin-top:15px;padding:12px;background:#f4efff;border-radius:12px;color:#6237b1;font-weight:800;font-size:12px;line-height:1.5}
+.app-map-box{height:100%;min-height:580px;position:relative;isolation:isolate;border-radius:22px;overflow:hidden;background:#eef0ed}
+.app-ride-sheet{display:none}
+.auth-shell{min-height:100vh;padding:22px;background:#f7f8f7;display:grid;place-items:center}
+.auth-back{position:absolute;left:28px;top:24px;display:flex;align-items:center;gap:8px;color:#60655c;font-size:14px}
+.app-auth-card{width:min(440px,100%);margin:40px 0;padding:32px;background:#fff;border-radius:26px;box-shadow:0 14px 60px #232a1710}
+.auth-brand{display:flex;align-items:center;gap:9px;font-weight:900;margin-bottom:32px}
+.app-auth-card h1{font-size:35px;letter-spacing:-1.6px;margin:11px 0}
+.auth-copy{color:#777d73;font-size:14px;line-height:1.55;margin:0 0 24px}
+.app-auth-card form label{display:block;font-size:13px;font-weight:700;margin:16px 0}
+.app-auth-card form input{display:block;width:100%;padding:14px;border:1px solid #e5e8e2;border-radius:12px;margin-top:8px;font:inherit}
+.app-auth-submit{width:100%;margin-top:6px;border-radius:13px;background:#8b4df5;color:#fff}
+.auth-switch{text-align:center;font-size:13px;color:#777d73;margin:20px 0}
+.auth-switch button{border:0;background:transparent;color:#7544cf;font:inherit;font-weight:800;cursor:pointer}
+.auth-integration-note{font-size:11px;line-height:1.6;color:#858a82;border-top:1px solid #eceeea;padding-top:14px;margin:20px 0 0}
+.pricing-shell{width:min(680px,100%);margin:60px auto;padding:0 24px}
+.pricing-shell h1{font-size:44px;letter-spacing:-2px;margin:12px 0}
+.pricing-shell>p{color:#767c73;line-height:1.6}
+.pricing-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:28px 0 16px}
+.pricing-cards article{padding:22px;border:1px solid #e6e9e3;border-radius:18px;background:#fff}
+.pricing-cards article>span{font-size:10px;letter-spacing:1px;font-weight:800;color:#73796e}
+.pricing-cards strong{display:block;margin:12px 0;font-size:32px;letter-spacing:-1px}
+.pricing-cards strong small{font-size:13px;color:#777;font-weight:500}
+.pricing-cards p{margin:0;color:#777d73;font-size:12px;line-height:1.55}
+.pricing-example{display:flex;flex-direction:column;gap:7px;margin:18px 0 24px;padding:18px;border-radius:16px;background:#f3effb}
+.pricing-example span,.pricing-example small{color:#777d73;font-size:12px}.pricing-example strong{font-size:21px}
+.app-text-link{display:flex;align-items:center;gap:7px;color:#656b61;font-weight:700;font-size:13px}
+@media(max-width:800px){
+ .app-shell{height:100svh;min-height:0;overflow:hidden;background:#fff}.app-topbar{height:54px;padding:0 16px}
+ .app-brand{font-size:15px}.app-brand-mark{width:30px;height:30px}.app-account{font-size:12px}.app-account button{width:32px;height:32px}
+ .app-content{width:100%;padding:12px 0 0;overflow:hidden}.app-heading{padding:0 16px;margin:0 0 9px}
+ .app-heading .eyebrow{font-size:9px}.app-heading h1{font-size:21px}.app-location-button{padding:9px 10px;font-size:11px}
+ .app-map-layout{display:flex;min-height:0;position:relative}.app-scooter-panel{display:none}
+ .app-map-box{height:auto;min-height:0;flex:1;border-radius:0}
+ .app-ride-sheet{position:absolute;display:block;z-index:700;left:10px;right:10px;bottom:10px;padding:10px 16px 14px;background:#fff;border:1px solid #ececf0;border-radius:20px;box-shadow:0 8px 30px #1112}
+ .app-sheet-handle{width:38px;height:4px;background:#d9d9de;border-radius:5px;margin:0 auto 12px}
+ .app-selected-scooter{display:flex;align-items:center;gap:12px}.app-selected-scooter>span{font-size:30px}
+ .app-selected-scooter div{display:flex;flex-direction:column;gap:5px}.app-selected-scooter strong{font-size:20px;color:#8145e9}.app-selected-scooter small{font-size:11px;color:#747970}
+ .app-sheet-prices{display:flex;gap:9px;margin:13px 0}.app-sheet-prices span{flex:1;text-align:center;padding:10px 6px;background:#f3effb;border-radius:11px;font-size:14px;font-weight:900;color:#6337af}
+ .app-sheet-prices span:first-child{background:#eff8dc;color:#426c10}.app-sheet-prices small{font-size:9px;font-weight:600}
+ .app-scan-button{width:100%;height:48px;border:0;border-radius:15px;background:#8b4df5;color:#fff;font-size:12px;font-weight:900;letter-spacing:.5px}
+ .app-scan-button:disabled{background:#cfc6de;color:#fff}.auth-shell{padding:18px}.auth-back{left:18px;top:18px}
+ .app-auth-card{padding:24px;margin:38px 0}.pricing-shell{margin:38px auto}.pricing-shell h1{font-size:36px}.pricing-cards{grid-template-columns:1fr}
+}
+.app-zone-chip{position:absolute;z-index:480;top:14px;left:14px;display:flex;gap:8px;padding:8px 10px;background:#fff;border:1px solid #ebeeea;border-radius:12px;box-shadow:0 3px 12px #14141413;font-size:10px;font-weight:700}.app-zone-chip span{display:flex;align-items:center;gap:5px}.app-zone-chip i{display:inline-block;width:8px;height:8px;border-radius:50%}@media(max-width:800px){.app-zone-chip{top:12px;left:12px;font-size:9px;padding:7px 8px}}

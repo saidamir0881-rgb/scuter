@@ -27,6 +27,7 @@ type YandexApi = {
   YMapDefaultSchemeLayer: new (props?: { theme?: 'light' | 'dark' }) => unknown;
   YMapDefaultFeaturesLayer: new (props?: { zIndex?: number }) => unknown;
   YMapMarker: new (props: { coordinates: [number, number] }, element: HTMLElement) => unknown;
+  YMapFeature: new (props: { geometry: { type: 'Polygon'; coordinates: number[][][] }; style: { fill?: string; stroke?: Array<{ color: string; width: number }>; zIndex?: number } }) => unknown;
 };
 
 declare global {
@@ -41,6 +42,38 @@ const COLORS: Record<string, string> = {
   offline: '#8c9188',
   maintenance: '#df5944',
 };
+
+// Approximate riding boundary from the user's reference image; make this editable for the operator.
+const RIDE_CENTER: [number, number] = [69.267, 41.31];
+const RIDE_RADIUS_METERS = 2200;
+const ZONE_BOUNDS = [[68.7, 40.8], [69.9, 40.8], [69.9, 41.8], [68.7, 41.8], [68.7, 40.8]];
+
+function circleRing(center: [number, number], radiusMeters: number, reverse = false): number[][] {
+  const points: number[][] = [];
+  for (let step = 0; step <= 96; step += 1) {
+    const index = reverse ? 96 - step : step;
+    const angle = (index / 96) * Math.PI * 2;
+    const latitudeOffset = (radiusMeters / 111320) * Math.sin(angle);
+    const longitudeOffset = (radiusMeters / (111320 * Math.cos(center[1] * Math.PI / 180))) * Math.cos(angle);
+    points.push([center[0] + longitudeOffset, center[1] + latitudeOffset]);
+  }
+  return points;
+}
+
+const allowedRing = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS);
+const forbiddenHole = circleRing(RIDE_CENTER, RIDE_RADIUS_METERS, true);
+const noRidePolygon = [ZONE_BOUNDS, forbiddenHole];
+
+function addYandexZones(api: YandexApi, map: YandexMapInstance) {
+  map.addChild(new api.YMapFeature({
+    geometry: { type: 'Polygon', coordinates: noRidePolygon },
+    style: { fill: 'rgba(220, 38, 38, 0.25)', stroke: [{ color: '#dc2626', width: 2 }], zIndex: 1850 },
+  }));
+  map.addChild(new api.YMapFeature({
+    geometry: { type: 'Polygon', coordinates: [allowedRing] },
+    style: { fill: 'rgba(65, 145, 27, 0.11)', stroke: [{ color: '#4b9b24', width: 3 }], zIndex: 1851 },
+  }));
+}
 
 let yandexLoader: Promise<YandexApi> | null = null;
 
@@ -88,13 +121,18 @@ function LocateControl() {
 }
 
 function OSMMap({ scooters }: { scooters: Scooter[] }) {
+  const outerRing = ZONE_BOUNDS.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+  const holeRing = forbiddenHole.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+  const allowedPositions = allowedRing.map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
   return (
-    <MapContainer center={[41.2995, 69.2401]} zoom={13} style={{ height: '100%', width: '100%' }}>
+    <MapContainer center={[RIDE_CENTER[1], RIDE_CENTER[0]]} zoom={13} style={{ height: '100%', width: '100%' }}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <LocateControl />
+      <Polygon positions={[outerRing, holeRing]} pathOptions={{ color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.23, weight: 2 }} />
+      <Polygon positions={allowedPositions} pathOptions={{ color: '#4b9b24', fillColor: '#4b9b24', fillOpacity: 0.1, weight: 3 }} />
       {scooters.map((scooter) => (
         <Marker
           key={scooter.id}
@@ -114,12 +152,6 @@ function OSMMap({ scooters }: { scooters: Scooter[] }) {
           </Popup>
         </Marker>
       ))}
-      <Polygon positions={[[41.305, 69.27], [41.31, 69.27], [41.31, 69.28], [41.305, 69.28]]} pathOptions={{ color: '#df5944', fillColor: '#df5944', fillOpacity: 0.17 }}>
-        <Popup>Namuna NO_RIDE hududi. Rasmiy cheklov emas.</Popup>
-      </Polygon>
-      <Polygon positions={[[41.285, 69.23], [41.29, 69.23], [41.29, 69.24], [41.285, 69.24]]} pathOptions={{ color: '#e8a735', fillColor: '#e8a735', fillOpacity: 0.17 }}>
-        <Popup>Namuna sekin harakat hududi. Rasmiy cheklov emas.</Popup>
-      </Polygon>
     </MapContainer>
   );
 }
@@ -162,9 +194,10 @@ function YandexMap({ scooters, onSelect, onFallback, onReady }: { scooters: Scoo
     loadYandex(process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY || '')
       .then((api) => {
         if (!active || !host.current) return;
-        map = new api.YMap(host.current, { location: { center: [69.2401, 41.2995], zoom: 12 } });
+        map = new api.YMap(host.current, { location: { center: RIDE_CENTER, zoom: 12 } });
         map.addChild(new api.YMapDefaultSchemeLayer({ theme: 'light' }));
         map.addChild(new api.YMapDefaultFeaturesLayer({ zIndex: 1800 }));
+        addYandexZones(api, map);
         mapRef.current = map;
         syncMarkers(api, map);
         window.clearTimeout(timeout);
@@ -237,7 +270,7 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
 
     import('maplibre-gl').then(({ Map, NavigationControl, GeolocateControl, Marker }) => {
       if (!active || !host.current) return;
-      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: [69.2401, 41.2995], zoom: 12 });
+      map = new Map({ container: host.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: RIDE_CENTER, zoom: 12 });
       map.addControl(new NavigationControl({ showCompass: true }), 'top-right');
       map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
       map.on('load', () => {
@@ -247,8 +280,8 @@ function OpenFreeMap({ scooters, onSelect, onFallback }: { scooters: Scooter[]; 
         const zones = {
           type: 'FeatureCollection',
           features: [
-            { type: 'Feature', properties: { color: '#df5944' }, geometry: { type: 'Polygon', coordinates: [[[69.27, 41.305], [69.27, 41.31], [69.28, 41.31], [69.28, 41.305], [69.27, 41.305]]] } },
-            { type: 'Feature', properties: { color: '#e8a735' }, geometry: { type: 'Polygon', coordinates: [[[69.23, 41.285], [69.23, 41.29], [69.24, 41.29], [69.24, 41.285], [69.23, 41.285]]] } },
+            { type: 'Feature', properties: { color: '#dc2626' }, geometry: { type: 'Polygon', coordinates: noRidePolygon } },
+            { type: 'Feature', properties: { color: '#4b9b24' }, geometry: { type: 'Polygon', coordinates: [allowedRing] } },
           ],
         } as const;
         map.addSource('scooter-zones', { type: 'geojson', data: zones as never });
