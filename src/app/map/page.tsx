@@ -26,10 +26,22 @@ const labels: Record<string, string> = {
   maintenance: 'Ta’mirda',
 };
 
+const DEMO_SCOOTERS: Scooter[] = [
+  { id: 'demo-023', scooter_code: 'DEMO-023', model: 'YOTO S4 · demo', battery: 93, latitude: 41.311, longitude: 69.273, status: 'available' },
+  { id: 'demo-057', scooter_code: 'DEMO-057', model: 'YOTO S4 · demo', battery: 78, latitude: 41.321, longitude: 69.270, status: 'available' },
+  { id: 'demo-104', scooter_code: 'DEMO-104', model: 'YOTO S4 · demo', battery: 65, latitude: 41.299, longitude: 69.264, status: 'available' },
+  { id: 'demo-118', scooter_code: 'DEMO-118', model: 'YOTO S4 · demo', battery: 88, latitude: 41.308, longitude: 69.248, status: 'available' },
+  { id: 'demo-206', scooter_code: 'DEMO-206', model: 'YOTO S4 · demo', battery: 52, latitude: 41.323, longitude: 69.260, status: 'available' },
+  { id: 'demo-311', scooter_code: 'DEMO-311', model: 'YOTO S4 · demo', battery: 41, latitude: 41.299, longitude: 69.280, status: 'available' },
+  { id: 'demo-422', scooter_code: 'DEMO-422', model: 'YOTO S4 · demo', battery: 91, latitude: 41.315, longitude: 69.250, status: 'available' },
+  { id: 'demo-508', scooter_code: 'DEMO-508', model: 'YOTO S4 · demo', battery: 74, latitude: 41.304, longitude: 69.269, status: 'available' },
+];
+
 export default function MapPage() {
   const router = useRouter();
   const [account, setAccount] = useState<DemoAccount | null>(null);
   const [scooters, setScooters] = useState<Scooter[]>([]);
+  const [dataSource, setDataSource] = useState<'demo' | 'yoto'>('demo');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('available');
   const [message, setMessage] = useState('');
@@ -40,11 +52,20 @@ export default function MapPage() {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/scooters`);
       if (!response.ok) throw new Error('Scooter service unavailable');
       const result = await response.json();
-      setScooters(Array.isArray(result.data) ? result.data : []);
-      setMessage('');
+      const records = Array.isArray(result.data) ? result.data as Scooter[] : [];
+      if (records.length && result.source === 'yoto') {
+        setScooters(records);
+        setDataSource('yoto');
+        setMessage('');
+      } else {
+        setScooters(DEMO_SCOOTERS);
+        setDataSource('demo');
+        setMessage('Demo rejim: xaritadagi nuqtalar sinov uchun, haqiqiy YOTO samokatlari emas.');
+      }
     } catch {
-      setScooters([]);
-      setMessage('YOTO tizimidan samokatlar hali ulanmagan. Haqiqiy qurilmalar ulanganidan keyin yaqin samokatlar shu yerda chiqadi.');
+      setScooters(DEMO_SCOOTERS);
+      setDataSource('demo');
+      setMessage('Demo rejim: xaritadagi nuqtalar sinov uchun, haqiqiy YOTO samokatlari emas.');
     }
   }, []);
 
@@ -95,7 +116,7 @@ export default function MapPage() {
 
       <section className="app-content">
         <div className="app-heading">
-          <div><div className="eyebrow">TOSHKENT · SAMOKATLAR</div><h1>Eng yaqin samokatlar</h1></div>
+          <div><div className="eyebrow">TOSHKENT · SAMOKATLAR</div><h1>Eng yaqin samokatlar</h1><span className={`app-mode-badge ${dataSource === 'yoto' ? 'is-live' : ''}`}>{dataSource === 'yoto' ? 'YOTO ma’lumotlari' : 'DEMO · haqiqiy joylashuv emas'}</span></div>
           <button className="app-location-button" type="button" onClick={locate}><LocateFixed size={18}/> Joylashuvim</button>
         </div>
         <div className="app-map-layout">
@@ -111,7 +132,7 @@ export default function MapPage() {
                 <span className="app-scooter-icon">🛴</span><div className="app-scooter-info"><strong>{scooter.scooter_code}</strong><span>{scooter.model} · 🔋 {scooter.battery}%</span></div>
                 <span className="app-distance">{position ? formatDistance(distance(position, scooter)) : labels[scooter.status] || scooter.status}</span>
               </article>
-            )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Haqiqiy samokatlar YOTO tizimidan ulangach, xaritada va shu ro‘yxatda ko‘rinadi.</p></div>}
+            )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Qidiruv yoki holat filtrini o‘zgartirib ko‘ring.</p></div>}
             <div className="app-zone-legend"><span><i className="ride-dot"/> Yashil — yurish mumkin</span><span><i className="no-ride-dot"/> Qizil — yurish mumkin emas</span></div>
             <Link className="app-pricing-link" href="/pricing">Tarif: 1 900 so‘m boshlash + 1 000 so‘m / daqiqa</Link>
           </aside>
@@ -120,7 +141,7 @@ export default function MapPage() {
             <div className="app-zone-chip"><span><i className="ride-dot"/> Yurish mumkin</span><span><i className="no-ride-dot"/> Taqiqlangan</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
-              {visibleScooters[0] ? <div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters[0].scooter_code}</strong><small>🔋 {visibleScooters[0].battery}% · {position ? formatDistance(distance(position, visibleScooters[0])) : 'Yaqiningizda'}</small></div></div> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>YOTO tizimidan haqiqiy qurilmalar ulanmagan</small></div></div>}
+              {visibleScooters[0] ? <div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters[0].scooter_code}</strong><small>🔋 {visibleScooters[0].battery}% · {position ? formatDistance(distance(position, visibleScooters[0])) : 'Yaqiningizda'}</small></div></div> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Boshqa samokat qidirib ko‘ring</small></div></div>}
               <div className="app-sheet-prices"><span>1 000 so‘m <small>/ daqiqa</small></span><span>1 900 so‘m <small>boshlash</small></span></div>
               <button className="app-scan-button" type="button" disabled>YOTO XIZMATI ULANMAGAN</button>
             </section>
