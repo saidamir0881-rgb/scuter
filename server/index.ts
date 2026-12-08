@@ -48,6 +48,7 @@ async function ready() {
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS hourly_price BIGINT NOT NULL DEFAULT 45000;
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_at TIMESTAMPTZ;
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS paused_ms BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE rentals ADD COLUMN IF NOT EXISTS battery_drain_intervals INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE rentals ADD COLUMN IF NOT EXISTS route_points JSONB NOT NULL DEFAULT '[]'::jsonb;
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_scooter ON rentals(scooter_id) WHERE status = 'active';
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_rental_per_user ON rentals(user_id) WHERE status = 'active';
@@ -96,12 +97,22 @@ async function requireUser(req: express.Request,res: express.Response,admin=fals
   return user;
 }
 async function transaction<T>(work: (client: PoolClient)=>Promise<T>): Promise<T> { const client=await db().connect(); try { await client.query('BEGIN'); const out=await work(client); await client.query('COMMIT'); return out; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); } }
-type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; paused_at?:Date|null; paused_ms?:string|number; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string; route_points?:Array<{latitude:number;longitude:number}> };
+type RentalRow = { id:string; user_id:string; scooter_id:string; status:string; tariff?:string; hourly_price?:string; start_time:Date; end_time:Date|null; paused_at?:Date|null; paused_ms?:string|number; battery_drain_intervals?:number|string; unlock_fee:string; price_per_minute:string; billed_minutes:number; total_price:string; scooter_code:string; name?:string; route_points?:Array<{latitude:number;longitude:number}> };
+async function applyBatteryDrain(client: PoolClient, rental: RentalRow, activeMinutes: number) {
+  const previous = Number(rental.battery_drain_intervals || 0);
+  const intervals = Math.max(previous, Math.floor(Math.max(0, activeMinutes) / 10));
+  const drain = Math.max(0, intervals - previous);
+  if (drain) await client.query('UPDATE scooters SET battery=GREATEST(0,battery-$1) WHERE id=$2', [drain, rental.scooter_id]);
+  if (intervals !== previous) await client.query('UPDATE rentals SET battery_drain_intervals=$1 WHERE id=$2', [intervals, rental.id]);
+  rental.battery_drain_intervals = intervals;
+}
 async function finishRental(client: PoolClient, rental: RentalRow, reason: string, requestedMinutes?: number) {
   const user=(await client.query('SELECT balance FROM users WHERE id=$1 FOR UPDATE',[rental.user_id])).rows[0];
   const activeStart=rental.start_time.getTime()+Number(rental.paused_ms||0);
   const activeEnd=rental.paused_at ? new Date(rental.paused_at).getTime() : Date.now();
+  const actualElapsed=elapsedFullMinutes(activeStart,activeEnd);
   const elapsed=elapsedFullMinutes(activeStart,requestedMinutes === undefined ? activeEnd : activeStart+requestedMinutes*60_000);
+  await applyBatteryDrain(client, rental, actualElapsed);
   if(rental.tariff==='hour'){
     const duration=Math.min(60,elapsed);const total=Number(rental.total_price);const balance=Number(user.balance);
     await client.query("UPDATE rentals SET status='completed',end_time=now(),billed_minutes=$1,ended_reason=$2 WHERE id=$3 AND status='active'",[duration,reason,rental.id]);
@@ -122,8 +133,11 @@ async function finishRental(client: PoolClient, rental: RentalRow, reason: strin
 async function reconcileRental(id: string) {
   return transaction(async client => {
     const result=await client.query("SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.id=$1 AND r.status='active' FOR UPDATE OF r",[id]); if(!result.rowCount)return null;
-    const rental=result.rows[0] as RentalRow; if(rental.paused_at)return rental;
-    const elapsed=elapsedFullMinutes(rental.start_time.getTime()+Number(rental.paused_ms||0),Date.now());
+    const rental=result.rows[0] as RentalRow;
+    const activeEnd=rental.paused_at ? new Date(rental.paused_at).getTime() : Date.now();
+    const elapsed=elapsedFullMinutes(rental.start_time.getTime()+Number(rental.paused_ms||0),activeEnd);
+    await applyBatteryDrain(client,rental,elapsed);
+    if(rental.paused_at)return rental;
     if(rental.tariff==='hour')return elapsed>=60?finishRental(client,rental,'hour_complete',60):rental;
     const due=Math.max(0,elapsed-Number(rental.billed_minutes)); if(!due)return rental;
     const user=(await client.query('SELECT balance FROM users WHERE id=$1 FOR UPDATE',[rental.user_id])).rows[0]; const rate=Number(rental.price_per_minute); let balance=Number(user.balance); const payable=affordableMinutes(balance,due,rate);
@@ -168,16 +182,16 @@ app.post('/api/rentals/start',asyncRoute(async(req,res)=>{
     if(advance)await client.query("INSERT INTO transactions(user_id,rental_id,type,amount,balance_after,idempotency_key,description) VALUES($1,$2,'hourly_pass',$3,$4,$5,$6) ON CONFLICT(idempotency_key) DO NOTHING",[u.id,rental.id,-advance,balance,`rental:${rental.id}:hourly-pass`,`Soatlik tarif · ${s.scooter_code}`]);
     else if(balance!==Number(u.balance)-prices.unlock_fee)await client.query("UPDATE transactions SET balance_after=$1 WHERE idempotency_key=$2",[balance,`rental:${rental.id}:unlock`]);
     await client.query("UPDATE scooters SET status='rented' WHERE id=$1",[s.id]);
-    return {status:201,data:{...rental,scooter_code:s.scooter_code,balance:Number(balance),source:'demo'}};
+    return {status:201,data:{...rental,scooter_code:s.scooter_code,battery:Number(s.battery),balance:Number(balance),source:'demo'}};
   });
   if(out.status!==201)return res.status(out.status).json({error:{message:out.error}});
   res.status(201).json({data:out.data,message:'Demo samokat yoqildi. Ijara boshlandi.'});
 }));
 app.get('/api/rentals/current',asyncRoute(async(req,res)=>{
   await ready();const user=await requireUser(req,res);if(!user)return;
-  const row=(await db().query("SELECT r.*,s.scooter_code,s.model FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.user_id=$1 AND r.status='active'",[user.id])).rows[0];
+  const row=(await db().query("SELECT r.*,s.scooter_code,s.model,s.battery FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.user_id=$1 AND r.status='active'",[user.id])).rows[0];
   if(!row){const completed=(await db().query("SELECT r.*,s.scooter_code,s.model,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.user_id=$1 AND r.status='completed' AND r.end_time>now()-interval '10 minutes' ORDER BY r.end_time DESC LIMIT 1",[user.id])).rows[0];if(!completed)return res.json({data:null});return res.json({data:{...completed,balance:Number(completed.balance),total_price:Number(completed.total_price),unlock_fee:Number(completed.unlock_fee),price_per_minute:Number(completed.price_per_minute),auto_ended:true}});}
-  const reconciled=await reconcileRental(row.id);const fresh=(await db().query('SELECT r.*,s.scooter_code,s.model,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.id=$1',[row.id])).rows[0];
+  const reconciled=await reconcileRental(row.id);const fresh=(await db().query('SELECT r.*,s.scooter_code,s.model,s.battery,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.id=$1',[row.id])).rows[0];
   res.json({data:{...fresh,balance:Number(fresh.balance),total_price:Number(fresh.total_price),unlock_fee:Number(fresh.unlock_fee),price_per_minute:Number(fresh.price_per_minute),auto_ended:reconciled?.status==='completed'}});
 }));
 app.post('/api/rentals/end',asyncRoute(async(req,res)=>{await ready();const parsed=z.object({rental_id:z.string().uuid().optional()}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:{message:'Ijara ma’lumotlari noto‘g‘ri.'}});const user=await requireUser(req,res);if(!user)return;const id=parsed.data.rental_id||String((await db().query("SELECT id FROM rentals WHERE user_id=$1 AND status='active'",[user.id])).rows[0]?.id||'');if(!id)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});const result=await transaction(async client=>{const r=(await client.query("SELECT r.*,s.scooter_code FROM rentals r JOIN scooters s ON s.id=r.scooter_id WHERE r.id=$1 AND r.user_id=$2 AND r.status='active' FOR UPDATE OF r",[id,user.id])).rows[0] as RentalRow|undefined;if(!r)return null;return finishRental(client,r,'manual');});if(!result)return res.status(409).json({error:{message:'Ijara allaqachon yakunlangan.'}});res.json({data:result,message:'Ijara yakunlandi.'});}));
@@ -195,7 +209,7 @@ app.post('/api/rentals/pause',asyncRoute(async(req,res)=>{
     if(!row)return null;
     if(parsed.data.action==='pause'&&!row.paused_at) await client.query('UPDATE rentals SET paused_at=now() WHERE id=$1',[row.id]);
     if(parsed.data.action==='resume'&&row.paused_at) await client.query('UPDATE rentals SET paused_ms=paused_ms+floor(extract(epoch FROM (now()-paused_at))*1000)::bigint,paused_at=NULL WHERE id=$1',[row.id]);
-    return (await client.query('SELECT r.*,s.scooter_code,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.id=$1',[row.id])).rows[0];
+    return (await client.query('SELECT r.*,s.scooter_code,s.battery,u.balance FROM rentals r JOIN scooters s ON s.id=r.scooter_id JOIN users u ON u.id=r.user_id WHERE r.id=$1',[row.id])).rows[0];
   });
   if(!rental)return res.status(404).json({error:{message:'Faol ijara topilmadi.'}});
   res.json({data:{...rental,balance:Number(rental.balance),total_price:Number(rental.total_price),unlock_fee:Number(rental.unlock_fee),price_per_minute:Number(rental.price_per_minute)}});
