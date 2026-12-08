@@ -29,13 +29,6 @@ const PARKING_STATIONS = [
   { id:'parking-southwest', name:'Yangi turargoh', latitude:41.282, longitude:69.226, capacity:8 },
 ];
 
-const labels: Record<string, string> = {
-  available: 'Mavjud',
-  rented: 'Ijarada',
-  offline: 'Aloqasiz',
-  maintenance: 'Ta’mirda',
-};
-
 const SAMPLE_SCOOTERS: Scooter[] = [
   { id: 'scooter-023', scooter_code: 'SAM-023', model: 'Elektr samokat', battery: 93, latitude: 41.311, longitude: 69.273, status: 'available' },
   { id: 'scooter-057', scooter_code: 'SAM-057', model: 'Elektr samokat', battery: 78, latitude: 41.321, longitude: 69.270, status: 'available' },
@@ -86,8 +79,6 @@ export default function MapPage() {
   const router = useRouter();
   const [account, setAccount] = useState<DemoAccount | null>(null);
   const [scooters, setScooters] = useState<Scooter[]>([]);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('available');
   const [message, setMessage] = useState('');
   const [position, setPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const [selectedId, setSelectedId] = useState('');
@@ -113,7 +104,6 @@ export default function MapPage() {
     setSelectedId(scooter.id);
     setTariff('minute');
     setShowTariffPicker(true);
-    setFilter('all');
   }, []);
 
   const loadScooters = useCallback(async () => {
@@ -123,7 +113,7 @@ export default function MapPage() {
       setScooters(records);
       const qrCode = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('scooter');
       setSelectedId((current) => records.find((s) => s.scooter_code === qrCode)?.id || current || records.find((s) => s.status === 'available')?.id || '');
-      setMessage(usesLocalDemo() ? 'Brauzer demo rejimi · mablag‘ va ijara faqat shu qurilmada saqlanadi.' : result.mode === 'demo' ? 'Demo rejimi · xaritadagi samokatlar sinov uchun.' : '');
+      setMessage(usesLocalDemo() ? 'Brauzer demo hisob: balans shu qurilmada saqlanadi.' : '');
     } catch {
       setMessage('Samokatlar yuklanmadi. Backend va ma’lumotlar bazasini tekshiring.');
     }
@@ -135,7 +125,7 @@ export default function MapPage() {
     const scooter=scooters.find(item=>item.scooter_code.toLowerCase()===code.toLowerCase());
     if(!scooter){setScannerError('Bu QR koddagi samokat ro‘yxatda topilmadi. Kodni tekshiring.');return;}
     if(scooter.status!=='available'){setScannerError(`${scooter.scooter_code} hozir ijaraga mavjud emas.`);return;}
-    setSelectedId(scooter.id);setFilter('all');setTariff('minute');setShowScanner(false);setShowTariffPicker(true);setScannerError('');setManualQr('');
+    setSelectedId(scooter.id);setTariff('minute');setShowScanner(false);setShowTariffPicker(true);setScannerError('');setManualQr('');
   },[scooters]);
 
   useEffect(() => {
@@ -205,11 +195,10 @@ export default function MapPage() {
   const visibleScooters = useMemo(() => {
     if (activeRental) return scooters.filter((scooter) => scooter.id === activeRental.scooter_id);
     const matches = scooters
-      .filter((scooter) => (position ? scooter.status === 'available' : filter === 'all' || scooter.status === filter)
-        && `${scooter.scooter_code} ${scooter.model}`.toLowerCase().includes(query.toLowerCase()))
+      .filter((scooter) => scooter.status === 'available')
       .sort((a, b) => position ? distance(position, a) - distance(position, b) : 0);
     return position ? matches.slice(0, 8) : matches;
-  }, [activeRental, filter, position, query, scooters]);
+  }, [activeRental, position, scooters]);
 
   function locate() {
     if (!navigator.geolocation) {
@@ -286,36 +275,27 @@ export default function MapPage() {
       <header className="app-topbar">
         <Link href="/map" className="app-brand"><span className="app-brand-mark">S</span> SCOOTER</Link>
         <div className="app-header-actions">
-          <Link className="app-wallet-link" href="/wallet"><CreditCard size={17}/><span>{(activeRental ? activeRentalBalance : account.balance).toLocaleString('uz-UZ')} so‘m<small>Demo pul qo‘shish</small></span></Link>
+          <Link className="app-wallet-link" href="/wallet"><CreditCard size={17}/><span>{(activeRental ? activeRentalBalance : account.balance).toLocaleString('uz-UZ')} so‘m<small>Hamyon · safar tarixi</small></span></Link>
           <div className="app-account"><span>{account.name}</span><button type="button" onClick={signOut} aria-label="Chiqish"><LogOut size={18}/></button></div>
         </div>
       </header>
 
       <section className="app-content">
         <div className="app-heading">
-          <div><div className="eyebrow">TOSHKENT · SAMOKATLAR</div><h1>Eng yaqin samokatlar</h1></div>
-          <button className="app-location-button" type="button" onClick={locate}><LocateFixed size={18}/> Joylashuvim</button>
+          <div><div className="eyebrow">TOSHKENT · SAMOKATLAR</div><h1>Xaritadagi samokatlar</h1></div>
+          <div className="app-heading-actions"><button className="app-location-button app-qr-button" type="button" onClick={()=>{setScannerError('');setShowScanner(true);}}><ScanQrCode size={17}/> QR skaner</button><button className="app-location-button" type="button" onClick={locate}><LocateFixed size={18}/> Joylashuvim</button></div>
         </div>
         <div className="app-map-layout">
           <aside className="app-scooter-panel">
-            <div className="app-panel-title"><div><strong>{activeRental ? 'Faol ijara' : 'Yaqin samokatlar'}</strong><span>{activeRental ? 'Boshqa samokatlar yashirildi' : position ? `${visibleScooters.length} ta eng yaqin samokat` : `${visibleScooters.filter((s)=>s.status==='available').length} ta mavjud`}</span></div><div className="panel-actions">{!activeRental&&<button type="button" onClick={()=>{setScannerError('');setShowScanner(true);}} aria-label="QR kodni skanerlash"><ScanQrCode size={17}/></button>}<button type="button" onClick={() => void loadScooters()} aria-label="Yangilash"><RefreshCw size={17}/></button></div></div>
-            {!activeRental && <><input className="map-search" placeholder="Samokat kodini qidirish" value={query} onChange={(event) => setQuery(event.target.value)}/>
-            <select className="map-search" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Samokat holati">
-              <option value="available">Mavjud samokatlar</option><option value="all">Barchasi</option><option value="rented">Ijarada</option><option value="offline">Aloqasiz</option>
-            </select></>}
+            <div className="app-panel-title"><div><strong>{activeRental ? 'Faol ijara' : 'Samokatlar xaritada'}</strong><span>{activeRental ? 'Boshqa samokatlar yashirildi' : position ? `${visibleScooters.length} ta yaqin samokat` : `${visibleScooters.length} ta samokat xaritada`}</span></div><div className="panel-actions"><button type="button" onClick={() => void loadScooters()} aria-label="Xaritani yangilash"><RefreshCw size={17}/></button></div></div>
             {message && <p className="app-status-message">{message}</p>}
-            {nearestParking&&!activeRental&&<article className="nearby-parking"><span className="parking-dot"/><div><strong>Yaqin turargoh: {nearestParking.name}</strong><small>{formatDistance(distance(position!,{...nearestParking,id:'',scooter_code:'',model:'',battery:0,status:''}))} · {nearestParking.capacity} ta joy · demo joylashuv</small></div></article>}
-            {visibleScooters.length ? visibleScooters.slice(0, 8).map((scooter) => (
-              <article className={`app-scooter-row ${selectedId===scooter.id?'app-scooter-row-selected':''}`} key={scooter.id}>
-                <button type="button" className="app-scooter-icon" onClick={()=>selectScooterOnMap(scooter)} aria-label={`${scooter.scooter_code} tarifini tanlash`}>🛴</button><button type="button" className="app-scooter-info" onClick={()=>selectScooterOnMap(scooter)}><strong>{scooter.scooter_code}</strong><span>{scooter.model} · 🔋 {scooter.battery}%</span></button>
-                <span className="app-distance">{position ? formatDistance(distance(position, scooter)) : labels[scooter.status] || scooter.status}</span>
-              </article>
-            )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Qidiruv yoki holat filtrini o‘zgartirib ko‘ring.</p></div>}
+            {!activeRental&&<p className="map-pick-hint">Samokatlar xaritada ko‘rsatilgan. Ijaraga olish uchun samokat belgisini bosing.</p>}
             <div className="app-zone-legend"><span><i className="ride-dot"/> Oq hudud — yurish mumkin</span><span><i className="no-ride-dot"/> Qizil — yurish mumkin emas</span><span><i className="parking-dot"/> Samokat turargohi</span></div>
             {!activeRental && <Link className="app-pricing-link" href="/pricing">Tarif: {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m boshlash + {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m / daqiqa</Link>}
           </aside>
           <div className="app-map-box">
             <ScooterMap scooters={visibleScooters} onScooterSelect={selectScooterOnMap} userPosition={position} routePoints={activeRoutePoints}/>
+            {nearestParking&&!activeRental&&<article className="nearby-parking map-nearby-parking"><span className="parking-dot"/><div><strong>Yaqin turargoh: {nearestParking.name}</strong><small>{formatDistance(distance(position!,{...nearestParking,id:'',scooter_code:'',model:'',battery:0,status:''}))} · {nearestParking.capacity} ta joy</small></div></article>}
             <div className="app-zone-chip"><span><i className="ride-dot"/> Oq hudud</span><span><i className="no-ride-dot"/> Taqiqlangan</span><span><i className="parking-dot"/> Turargohlar</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
