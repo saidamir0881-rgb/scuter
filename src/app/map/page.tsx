@@ -75,10 +75,13 @@ export default function MapPage() {
   const [pricing, setPricing] = useState({unlock_fee:1990,price_per_minute:1000,hourly_price:45000});
   const [tariff, setTariff] = useState<'minute'|'hour'>('minute');
   const [startingRental, setStartingRental] = useState(false);
+  const [showTariffPicker, setShowTariffPicker] = useState(false);
 
   const selectScooterOnMap = useCallback((scooter: Scooter | null) => {
-    if (!scooter) return;
+    if (!scooter || scooter.status !== 'available') return;
     setSelectedId(scooter.id);
+    setTariff('minute');
+    setShowTariffPicker(true);
     setFilter('all');
   }, []);
 
@@ -153,7 +156,7 @@ export default function MapPage() {
     setStartingRental(true);
     try {
       const result = await apiFetch<{data:any;message?:string}>('/rentals/start', {method:'POST',body:JSON.stringify({scooter_id:selectedId,tariff})});
-      setActiveRental(result.data); setMessage(result.message || 'Ijara boshlandi.'); setReceipt(null); await loadScooters();
+      setActiveRental(result.data); setShowTariffPicker(false); setMessage(result.message || 'Ijara boshlandi.'); setReceipt(null); await loadScooters();
       const me = await apiFetch<{data:DemoAccount}>('/me'); setAccount(me.data); saveAccount(me.data);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Ijara boshlanmadi.'); }
     finally { setStartingRental(false); }
@@ -194,8 +197,8 @@ export default function MapPage() {
             </select>
             {message && <p className="app-status-message">{message}</p>}
             {visibleScooters.length ? visibleScooters.slice(0, 8).map((scooter) => (
-              <article className="app-scooter-row" key={scooter.id}>
-                <button type="button" className="app-scooter-icon" onClick={()=>setSelectedId(scooter.id)} aria-label={`${scooter.scooter_code} tanlash`}>🛴</button><div className="app-scooter-info" onClick={()=>setSelectedId(scooter.id)}><strong>{scooter.scooter_code}</strong><span>{scooter.model} · 🔋 {scooter.battery}%</span></div>
+              <article className={`app-scooter-row ${selectedId===scooter.id?'app-scooter-row-selected':''}`} key={scooter.id}>
+                <button type="button" className="app-scooter-icon" onClick={()=>selectScooterOnMap(scooter)} aria-label={`${scooter.scooter_code} tarifini tanlash`}>🛴</button><button type="button" className="app-scooter-info" onClick={()=>selectScooterOnMap(scooter)}><strong>{scooter.scooter_code}</strong><span>{scooter.model} · 🔋 {scooter.battery}%</span></button>
                 <span className="app-distance">{position ? formatDistance(distance(position, scooter)) : labels[scooter.status] || scooter.status}</span>
               </article>
             )) : <div className="app-empty"><span>🛴</span><strong>Samokat topilmadi</strong><p>Qidiruv yoki holat filtrini o‘zgartirib ko‘ring.</p></div>}
@@ -208,14 +211,12 @@ export default function MapPage() {
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
               {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.tariff==='hour'?'Soatlik demo ijara':'Minutlik demo ijara'} davom etmoqda</small></div></div><div className="app-sheet-prices"><span>{Math.min(activeRental.tariff==='hour'?60:1440,Math.floor((serverTime-new Date(activeRental.start_time).getTime())/60000))} daqiqa <small>davomiyligi</small></span><span>{Number(activeRental.total_price).toLocaleString('uz-UZ')} so‘m <small>hisoblangan</small></span></div><div className="app-sheet-prices"><span>Balans</span><strong>{Number(activeRental.balance).toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. To‘liq 60 daqiqada ijara avtomatik tugaydi.</p>}<button className="app-scan-button" type="button" onClick={()=>void endRental()}>Ijarani tugatish</button></>
-              : <>{visibleScooters.find((s)=>s.id===selectedId) ? <div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code}</strong><small>🔋 {visibleScooters.find((s)=>s.id===selectedId)?.battery}% · Demo samokat</small></div></div> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Boshqa samokat qidirib ko‘ring</small></div></div>}
-              <div className="rental-tariff-options" role="group" aria-label="Ijara tarifini tanlang"><button type="button" className={`rental-tariff-option ${tariff==='minute'?'selected':''}`} onClick={()=>setTariff('minute')}><strong>Daqiqalik</strong><small>{pricing.unlock_fee.toLocaleString('uz-UZ')} + {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m/daq</small></button><button type="button" className={`rental-tariff-option ${tariff==='hour'?'selected':''}`} onClick={()=>setTariff('hour')}><strong>Soatlik · 60 daqiqa</strong><small>{pricing.unlock_fee.toLocaleString('uz-UZ')} + {pricing.hourly_price.toLocaleString('uz-UZ')} so‘m oldindan</small></button></div>
-              <p className="rental-tariff-hint">{tariff==='minute'?'Boshlashda ochish haqi, keyin har to‘liq daqiqada pul yechiladi.':'Soatlik summa ijara boshlanishida yechiladi; muddatidan oldin tugatilsa ham qaytarilmaydi.'}</p>
-              <button className="app-scan-button" type="button" disabled={startingRental || !selectedId || !visibleScooters.find((s)=>s.id===selectedId && s.status==='available')} onClick={()=>void startRental()}>{startingRental?'Yoqilmoqda…':'Yoqishni boshlash'}</button></>}
+              : <>{visibleScooters.find((s)=>s.id===selectedId) ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code}</strong><small>🔋 {visibleScooters.find((s)=>s.id===selectedId)?.battery}% · Ijaraga tayyor</small></div></div><button className="app-scan-button" type="button" onClick={()=>setShowTariffPicker(true)}>Tarifni tanlash</button></> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Xaritadagi yoki ro‘yxatdagi samokatni bosing</small></div></div>}</>}
             </section>
           </div>
         </div>
       </section>
+      {showTariffPicker && !activeRental && <div className="modal-backdrop tariff-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)setShowTariffPicker(false);}}><section className="receipt-card tariff-dialog" role="dialog" aria-modal="true" aria-labelledby="tariff-title"><button className="receipt-close" type="button" onClick={()=>setShowTariffPicker(false)} aria-label="Yopish">×</button><div className="eyebrow">SCOOTER RENT · IJARA</div><h2 id="tariff-title">{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code || 'Samokat'} tarifini tanlang</h2><p className="tariff-balance">Balansingiz <b>{Number(account.balance).toLocaleString('uz-UZ')} so‘m</b></p><div className="rental-tariff-options" role="group" aria-label="Ijara tarifini tanlang"><button type="button" className={`rental-tariff-option ${tariff==='minute'?'selected':''}`} onClick={()=>setTariff('minute')}><strong>Daqiqalik</strong><small>Ochish {pricing.unlock_fee.toLocaleString('uz-UZ')} so‘m + har daqiqa {pricing.price_per_minute.toLocaleString('uz-UZ')} so‘m</small><small>Boshlash uchun kamida {(pricing.unlock_fee+pricing.price_per_minute).toLocaleString('uz-UZ')} so‘m kerak</small></button><button type="button" className={`rental-tariff-option ${tariff==='hour'?'selected':''}`} onClick={()=>setTariff('hour')}><strong>Soatlik · 60 daqiqa</strong><small>Jami {(pricing.unlock_fee+pricing.hourly_price).toLocaleString('uz-UZ')} so‘m, oldindan to‘lanadi</small></button></div><p className="rental-tariff-hint">{tariff==='minute'?'Ochish haqi hozir yechiladi, so‘ng to‘liq daqiqalar hisoblanadi.':'60 daqiqalik ijara haqi boshlashda yechiladi.'}</p>{Number(account.balance)<(tariff==='minute'?pricing.unlock_fee+pricing.price_per_minute:pricing.unlock_fee+pricing.hourly_price)?<><p className="tariff-insufficient">Tanlangan tarifni boshlash uchun balans yetarli emas.</p><Link className="btn app-auth-submit" href="/wallet">Demo balansni to‘ldirish</Link></>:<button className="app-scan-button" type="button" disabled={startingRental || !visibleScooters.find((s)=>s.id===selectedId && s.status==='available')} onClick={()=>void startRental()}>{startingRental?'Samokat yoqilmoqda…':'Yoqishni boshlash'}</button>}</section></div>}
       {receipt && <div className="modal-backdrop" role="presentation"><section className="receipt-card" role="dialog" aria-modal="true"><button className="receipt-close" onClick={()=>setReceipt(null)} aria-label="Yopish">×</button><div className="eyebrow">SCOOTER RENT · DEMO</div><h2>Ijara yakunlandi</h2><p>Samokat: <b>{receipt.scooter_code}</b></p><p>Boshlanish: <b>{new Date(receipt.start_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Tugash: <b>{new Date(receipt.end_time).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}</b></p><p>Davomiyligi: <b>{receipt.duration_minutes} daqiqa</b></p><p>Boshlang‘ich to‘lov: <b>{Number(receipt.unlock_fee).toLocaleString('uz-UZ')} so‘m</b></p><p>Ijara narxi: <b>{Number(receipt.rental_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Jami: <b>{Number(receipt.total_price).toLocaleString('uz-UZ')} so‘m</b></p><p>Qolgan balans: <b>{Number(receipt.balance).toLocaleString('uz-UZ')} so‘m</b></p><strong>Rahmat, bizni tanlaganingiz uchun!</strong><Link className="btn app-auth-submit" href="/map" onClick={()=>setReceipt(null)}>Bosh sahifaga qaytish</Link></section></div>}
     </main>
   );
