@@ -204,12 +204,20 @@ export default function MapPage() {
 
   if (!account) return <main className="app-shell"><div className="notice">Hisob tekshirilmoqda…</div></main>;
 
+  const activeRentalSeconds = activeRental ? rentalSeconds(activeRental, serverTime) : 0;
+  const activeRentalCost = !activeRental ? 0 : activeRental.tariff === 'hour'
+    ? Number(activeRental.total_price)
+    : Number(activeRental.unlock_fee) + Math.floor(activeRentalSeconds * Number(activeRental.price_per_minute) / 60);
+  const activeRentalBalance = !activeRental ? 0 : activeRental.tariff === 'hour'
+    ? Number(activeRental.balance)
+    : Math.max(0, Number(activeRental.balance) - Math.max(0, activeRentalCost - Number(activeRental.total_price)));
+
   return (
     <main className="app-shell">
       <header className="app-topbar">
         <Link href="/map" className="app-brand"><span className="app-brand-mark">S</span> SCOOTER</Link>
         <div className="app-header-actions">
-          <Link className="app-wallet-link" href="/wallet"><CreditCard size={17}/><span>{account.balance.toLocaleString('uz-UZ')} so‘m<small>Demo pul qo‘shish</small></span></Link>
+          <Link className="app-wallet-link" href="/wallet"><CreditCard size={17}/><span>{(activeRental ? activeRentalBalance : account.balance).toLocaleString('uz-UZ')} so‘m<small>Demo pul qo‘shish</small></span></Link>
           <div className="app-account"><span>{account.name}</span><button type="button" onClick={signOut} aria-label="Chiqish"><LogOut size={18}/></button></div>
         </div>
       </header>
@@ -241,7 +249,7 @@ export default function MapPage() {
             <div className="app-zone-chip"><span><i className="ride-dot"/> Oq hudud</span><span><i className="no-ride-dot"/> Taqiqlangan</span><span><i className="parking-dot"/> Turargohlar</span></div>
             <section className="app-ride-sheet" aria-label="Tanlangan samokat">
               <div className="app-sheet-handle"/>
-              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.paused_at?'Pauzada':'Ijara davom etmoqda'} · {activeRental.tariff==='hour'?'Soatlik tarif':'Daqiqalik tarif'}</small></div></div><div className="rental-live-stats"><div><small>VAQT</small><strong>{formatDuration(rentalSeconds(activeRental,serverTime))}</strong></div><div><small>{activeRental.tariff==='hour'?'OLDINDAN TO‘LANGAN':'JORIY XARAJAT'}</small><strong>{(activeRental.tariff==='hour'?Number(activeRental.total_price):Number(activeRental.unlock_fee)+Math.floor(rentalSeconds(activeRental,serverTime)*Number(activeRental.price_per_minute)/60)).toLocaleString('uz-UZ')} <small>so‘m</small></strong></div></div><div className="app-sheet-prices"><span>Qolgan balans</span><strong>{Number(activeRental.balance).toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. Pauza vaqti 60 daqiqaga kirmaydi.</p>}<div className="rental-actions"><button className="rental-pause-button" type="button" disabled={updatingPause} onClick={()=>void toggleRentalPause()}>{activeRental.paused_at?<><Play size={16}/> Davom ettirish</>:<><Pause size={16}/> Pauza qilish</>}</button><button className="rental-stop-button" type="button" onClick={()=>void endRental()}>To‘xtatish</button></div></>
+              {activeRental ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{activeRental.scooter_code}</strong><small>{activeRental.paused_at?'Pauzada':'Ijara davom etmoqda'} · {activeRental.tariff==='hour'?'Soatlik tarif':'Daqiqalik tarif'}</small></div></div><div className="rental-live-stats"><div><small>VAQT</small><strong>{formatDuration(activeRentalSeconds)}</strong></div><div><small>{activeRental.tariff==='hour'?'OLDINDAN TO‘LANGAN':'JORIY XARAJAT'}</small><strong>{activeRentalCost.toLocaleString('uz-UZ')} <small>so‘m</small></strong></div></div><div className="app-sheet-prices"><span>Qolgan balans</span><strong>{activeRentalBalance.toLocaleString('uz-UZ')} so‘m</strong></div>{activeRental.tariff==='hour'&&<p className="rental-tariff-hint">Soatlik tarif oldindan to‘langan. Pauza vaqti 60 daqiqaga kirmaydi.</p>}<div className="rental-actions"><button className="rental-pause-button" type="button" disabled={updatingPause} onClick={()=>void toggleRentalPause()}>{activeRental.paused_at?<><Play size={16}/> Davom ettirish</>:<><Pause size={16}/> Pauza qilish</>}</button><button className="rental-stop-button" type="button" onClick={()=>void endRental()}>To‘xtatish</button></div></>
               : <>{visibleScooters.find((s)=>s.id===selectedId) ? <><div className="app-selected-scooter"><span>🛴</span><div><strong>{visibleScooters.find((s)=>s.id===selectedId)?.scooter_code}</strong><small>🔋 {visibleScooters.find((s)=>s.id===selectedId)?.battery}% · Ijaraga tayyor</small></div></div><button className="app-scan-button" type="button" onClick={()=>setShowTariffPicker(true)}>Tarifni tanlash</button></> : <div className="app-selected-scooter"><span>🛴</span><div><strong>Samokatni tanlang</strong><small>Xaritadagi yoki ro‘yxatdagi samokatni bosing</small></div></div>}</>}
             </section>
           </div>
