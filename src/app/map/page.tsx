@@ -229,10 +229,9 @@ export default function MapPage() {
 
   const visibleScooters = useMemo(() => {
     if (activeRental) return scooters.filter((scooter) => scooter.id === activeRental.scooter_id);
-    const matches = scooters
+    return scooters
       .filter((scooter) => scooter.status === 'available')
       .sort((a, b) => position ? distance(position, a) - distance(position, b) : 0);
-    return position ? matches.filter((scooter) => distance(position, scooter) <= 500) : matches;
   }, [activeRental, position, scooters]);
 
   useEffect(() => {
